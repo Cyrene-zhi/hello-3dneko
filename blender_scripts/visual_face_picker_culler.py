@@ -24,8 +24,15 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 from bpy_extras.object_utils import world_to_camera_view
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from face_id_rays import build_face_bvh as _build_eval_bvh_with_poly_map, raycast_face_ids
+
+from enclosed_interior_cull import SELECTOR, apply_interior_mask, isolate_interior_preview, make_interior_mask
 
 
 GRID_COLS = "ABCDEFGHIJ"
@@ -37,6 +44,7 @@ def _parse_args():
     p.add_argument("--input", required=True, help="Input .blend or .glb scene.")
     p.add_argument("--out-dir", required=True, help="Workspace directory for capture/preview/apply outputs.")
     p.add_argument("--mode", choices=["capture", "preview", "apply", "bisect"], required=True)
+    p.add_argument("--auto-interior", action="store_true", help="Preview enclosed components using 200 views.")
     p.add_argument("--target-mesh", default="", help="Optional exact mesh object name (defaults to garment or largest mesh).")
     p.add_argument("--views", default="front,front_skirt,bottom_up,back", help="Comma-separated camera views to capture.")
     p.add_argument("--res", type=int, default=512, help="Render resolution for grid inspection views.")
@@ -207,53 +215,16 @@ def _position_camera(cam, spec: dict):
     bpy.context.view_layer.update()
 
 
-def _build_eval_bvh_with_poly_map(obj):
-    """Build world-space BVH preserving exact mapping from BVH face index -> original polygon index."""
-    deps = bpy.context.evaluated_depsgraph_get()
-    ev = obj.evaluated_get(deps)
-    me = ev.to_mesh()
-    mw = obj.matrix_world
-    verts = [mw @ v.co for v in me.vertices]
-    polys = [tuple(p.vertices) for p in me.polygons]
-    ev.to_mesh_clear()
-    bvh = BVHTree.FromPolygons(verts, polys)
-    return bvh
-
-
 def _raycast_face_id_buffer(cam, target_obj, occluder_objs, id_res: int) -> np.ndarray:
     """Compute exact (id_res, id_res) int32 Face-ID map (row 0 = top, col 0 = left) with occlusion awareness."""
-    target_bvh = _build_eval_bvh_with_poly_map(target_obj)
+    target_bvh, bounds = _build_eval_bvh_with_poly_map(target_obj, with_bounds=True)
     occ_bvhs = [_build_eval_bvh_with_poly_map(o) for o in occluder_objs]
 
     # Exact camera view frame corners in world space (Blender returns: top-right, bottom-right, bottom-left, top-left)
     scene = bpy.context.scene
     frame = [cam.matrix_world @ v for v in cam.data.view_frame(scene=scene)]
-    tr, br, bl, tl = frame[0], frame[1], frame[2], frame[3]
     origin = cam.matrix_world.translation.copy()
-
-    id_map = np.full((id_res, id_res), -1, dtype=np.int32)
-    vec_right = tr - tl
-    vec_down = bl - tl
-    max_dist = 50.0
-
-    for row in range(id_res):
-        v_f = (row + 0.5) / id_res
-        row_base = tl + vec_down * v_f
-        for col in range(id_res):
-            u_f = (col + 0.5) / id_res
-            ray_dir = (row_base + vec_right * u_f - origin).normalized()
-            loc, _, f_idx, dist = target_bvh.ray_cast(origin, ray_dir, max_dist)
-            if loc is None or f_idx is None:
-                continue
-            occluded = False
-            for obvh in occ_bvhs:
-                o_loc, _, _, o_dist = obvh.ray_cast(origin, ray_dir, dist - 1e-4)
-                if o_loc is not None and o_dist < dist - 1e-4:
-                    occluded = True
-                    break
-            if not occluded:
-                id_map[row, col] = int(f_idx)
-    return id_map
+    return raycast_face_ids(frame, origin, target_bvh, occ_bvhs, id_res, strict_occlusion=True, bounds=bounds)
 
 
 def _draw_10x10_grid_overlay(img_arr: np.ndarray) -> np.ndarray:
@@ -970,6 +941,17 @@ def _apply_surgical_bisect(
     }
 
 
+def _preview_enclosed_interior(target, views, out_dir, mask_path, res):
+    mask = make_interior_mask(target)
+    selected = mask["selected_faces"]
+    with isolate_interior_preview(target, selected) as preview:
+        red = set(range(len(preview.data.polygons))) if selected else None
+        image, _ = _render_views_sheet(preview, views, out_dir, "02_preview_red_mask.png", res, highlight_faces=red)
+    mask_path.write_text(json.dumps(mask, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({"mode": "preview", "selected_count": len(selected), "preview_sheet": image,
+                      "mask_json": str(mask_path), "inspection": mask["inspection"]}, ensure_ascii=False))
+
+
 def main():
     args = _parse_args()
     out_dir = Path(args.out_dir)
@@ -978,6 +960,18 @@ def main():
     target_obj = _get_target_mesh(args.target_mesh)
     occluders = [o for o in bpy.context.scene.objects if o.type == "MESH" and o != target_obj and len(o.data.polygons) > 0]
     meta_path = out_dir / "capture_meta.json"
+    mask_path = Path(args.mask_json) if args.mode == "apply" and args.mask_json else out_dir / "selected_faces.json"
+    mask = json.loads(mask_path.read_text(encoding="utf-8")) if args.mode == "apply" and mask_path.is_file() else {}
+    automatic = args.auto_interior or mask.get("selector") == SELECTOR
+    if automatic:
+        if args.mode not in {"preview", "apply"} or args.pick or args.exclude or args.xray_garment or args.bisect:
+            raise ValueError("Enclosed-interior culling uses automatic preview/apply without manual view picks.")
+        view_specs = _build_view_specs(target_obj, [name.strip() for name in args.views.split(",") if name.strip()])
+        if args.mode == "preview":
+            _preview_enclosed_interior(target_obj, view_specs, out_dir, mask_path, args.res)
+            return
+        if mask.get("selector") != SELECTOR:
+            raise ValueError("Preview enclosed components before applying the mask.")
 
     if args.mode == "capture":
         vnames = [v.strip() for v in args.views.split(",") if v.strip()]
@@ -1010,10 +1004,11 @@ def main():
         print(json.dumps(meta, ensure_ascii=False, indent=2))
         return
 
-    if not meta_path.is_file():
-        raise FileNotFoundError(f"Missing capture_meta.json in {out_dir}. Run --mode capture first.")
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    view_specs = meta["views"]
+    if not automatic:
+        if not meta_path.is_file():
+            raise FileNotFoundError(f"Missing capture_meta.json in {out_dir}. Run --mode capture first.")
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        view_specs = meta["views"]
 
     if args.mode == "preview":
         if not args.pick:
@@ -1087,19 +1082,16 @@ def main():
         return
 
     # mode == "apply"
-    mask_p = Path(args.mask_json) if args.mask_json else (out_dir / "selected_faces.json")
-    if not mask_p.is_file():
-        raise FileNotFoundError(f"Missing mask JSON for apply mode: {mask_p}")
-    mask_data = json.loads(mask_p.read_text(encoding="utf-8"))
-    selected_list = list(mask_data["selected_faces"])
+    if not mask_path.is_file():
+        raise FileNotFoundError(f"Missing mask JSON for apply mode: {mask_path}")
+    selected_list = list(mask["selected_faces"])
 
     before_p, _ = _render_views_sheet(target_obj, view_specs, out_dir, "00_before_cull.png", args.res)
-    del_stats = _apply_uv_safe_delete(
-        target_obj,
-        selected_list,
-        prune_slivers=args.prune_cut_slivers,
-        orphan_max_pct=args.orphan_max_pct,
-    )
+    if automatic:
+        del_stats = apply_interior_mask(target_obj, mask)
+    else:
+        del_stats = _apply_uv_safe_delete(target_obj, selected_list, prune_slivers=args.prune_cut_slivers,
+                                          orphan_max_pct=args.orphan_max_pct)
     stem = Path(args.input).stem
     out_blend = out_dir / f"{stem}_visual_culled.blend"
     out_glb = out_dir / f"{stem}_visual_culled.glb"
@@ -1118,6 +1110,8 @@ def main():
         "output_blend": str(out_blend),
         "output_glb": str(out_glb),
     }
+    if automatic:
+        res["selector"] = SELECTOR
     (out_dir / "visual_cull_report.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(res, ensure_ascii=False, indent=2))
 

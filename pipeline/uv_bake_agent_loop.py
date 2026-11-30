@@ -12,6 +12,7 @@ from typing import Any
 from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT
 from pipeline.experiment_ledger import record_experiment
 from pipeline.knowledge_recall import apply_priors_to_candidates, load_strategy_priors
+from pipeline.uv_backends import XATLAS_PADDING, XAtlasProfile, xatlas_available
 from pipeline.topology_agent_loop import (
     INSPECTOR_SCRIPT,
     _append_jsonl,
@@ -23,6 +24,8 @@ UV_TOOLKIT_SCRIPT = REPO_ROOT / "blender_scripts" / "uv_bake_toolkit.py"
 UV_VALIDATOR_SCRIPT = REPO_ROOT / "blender_scripts" / "uv_bake_validator.py"
 
 UV_STRATEGY_ROUTES: dict[str, str] = {
+    "xatlas_shared_atlas_bake": "xatlas_route",
+    "xatlas_shared_atlas_cage_bake": "xatlas_route",
     "seam_angle_conformal_tight_bake": "seam_unwrap_route",
     "seam_conformal_smooth_cage_bake": "seam_unwrap_route",
     "hybrid_seams_conformal_tight_bake": "hybrid_unwrap_route",
@@ -83,6 +86,22 @@ def agent_decide_uv_bake_plan(
     ao_dist = round(max(0.045, min(0.10, diag * 0.025)), 3)
 
     candidates: list[tuple[str, list[dict[str, Any]], str]] = []
+
+    if profile := baseline_low_metrics.get("xatlas_profile"):
+        for name, cage, ray, displaced in (
+            ("xatlas_shared_atlas_bake", tight_cage, 0.0, False),
+            ("xatlas_shared_atlas_cage_bake", cur_cage, cur_ray, use_cage),
+        ):
+            if name not in banned_strategies and "xatlas_route" not in (banned_routes or set()):
+                return name, [
+                    {"action": "unwrap_xatlas", "params": profile},
+                    {"action": "bake_pbr_maps", "params": {
+                        "texture_size": texture_size, "margin": XATLAS_PADDING, "shared_atlas_ready": True,
+                        "cage_extrusion": cage, "max_ray_distance": ray, "use_cage": displaced,
+                        "ao_distance": ao_dist,
+                    }},
+                ], "Pack all parts in one fixed xatlas page and bake with matching resolution and margin."
+        raise RuntimeError("No unbanned bake strategies remain for the requested xatlas profile.")
 
     # 1. Seam-based unwrap (ANGLE_BASED, 42° crease + meridian seam cut on closed shells + collapsed-island rescue)
     if "uv_overlap" not in last_classes and "uv_stretch_high" not in last_classes:
@@ -271,7 +290,13 @@ def analyze_uv_failure_and_rollback(
     details: list[str] = []
 
     if not toolkit_ok:
-        failure_classes.append("toolkit_runtime_error")
+        for kind in ("xatlas_multiple_atlases", "xatlas_invalid_mapping", "xatlas_polygon_seam",
+                     "xatlas_wrong_resolution", "xatlas_unavailable", "xatlas_density_overflow",
+                     "xatlas_density_clamped"):
+            if kind in toolkit_log[-2500:]:
+                failure_classes.append(kind)
+        if not failure_classes:
+            failure_classes.append("toolkit_runtime_error")
         details.append(toolkit_log[-500:])
     elif verdict is None:
         failure_classes.append("validator_runtime_error")
@@ -280,7 +305,11 @@ def analyze_uv_failure_and_rollback(
         for bf in verdict.get("blocking_failures", []):
             details.append(bf)
             low_bf = bf.lower()
-            if "uvoverlap" in low_bf or "overlap" in low_bf:
+            if "uvatlasisolation" in low_bf:
+                failure_classes.append("uv_atlas_isolation")
+            elif "uvatlasdensity" in low_bf:
+                failure_classes.append("uv_atlas_density")
+            elif "uvoverlap" in low_bf or "overlap" in low_bf:
                 failure_classes.append("uv_overlap")
             elif "uvstretch" in low_bf or "zeroarea" in low_bf or "uvbounds" in low_bf:
                 failure_classes.append("uv_stretch_high")
@@ -340,6 +369,7 @@ def run_closed_loop_uv_bake(
     seed: int = 42,
     knowledge_dir: Path | None = None,
     dry_run: bool = False,
+    xatlas_profile: XAtlasProfile | None = None,
 ) -> dict[str, Any]:
     """Run Autonomous UV & Baking v0.1 without mutating original source assets."""
     t_start = time.monotonic()
@@ -357,7 +387,13 @@ def run_closed_loop_uv_bake(
     deliverables_dir.mkdir(parents=True, exist_ok=True)
 
     criteria_path = work_dir / "uv_bake_criteria.json"
-    criteria_path.write_text(json.dumps({**asdict(crit), "require_normal_diagnostics": True},
+    criteria_config = {**asdict(crit), "require_normal_diagnostics": True}
+    if xatlas_profile:
+        if xatlas_profile.resolution != texture_size:
+            raise ValueError("xatlas atlas and bake resolutions must match")
+        criteria_config.update(xatlas_profile=asdict(xatlas_profile), max_overlap_pct=0.0,
+                               min_packing_coverage_pct=max(58.0, crit.min_packing_coverage_pct))
+    criteria_path.write_text(json.dumps(criteria_config,
                                        ensure_ascii=False, indent=2), encoding="utf-8")
 
     # Never mutate originals: duplicate both inputs into checkpoint vault
@@ -374,7 +410,7 @@ def run_closed_loop_uv_bake(
             "high_poly": str(high_poly),
             "low_poly": str(low_poly),
             "work_dir": str(work_dir),
-            "criteria": asdict(crit),
+            "criteria": criteria_config,
             "deliverables_planned": [
                 "final .blend",
                 "final .glb",
@@ -396,6 +432,8 @@ def run_closed_loop_uv_bake(
         raise FileNotFoundError(f"Missing low-poly retopo model: {low_poly}")
 
     blender_exe = DEFAULT_BLENDER_EXE
+    if xatlas_profile and not xatlas_available(blender_exe):
+        return {"status": "failed", "reason": "xatlas_unavailable in the configured Blender Python runtime"}
 
     # Step 1: Check integrity of both inputs
     high_det_json = work_dir / "01_high_integrity.json"
@@ -418,6 +456,8 @@ def run_closed_loop_uv_bake(
         raise RuntimeError(f"Low-poly integrity inspection failed:\n{log_l[-800:]}")
 
     baseline_low = json.loads(low_det_json.read_text(encoding="utf-8-sig"))
+    if xatlas_profile:
+        baseline_low["xatlas_profile"] = asdict(xatlas_profile)
     active_low = checkpoints_dir / f"active_low{low_poly.suffix.lower()}"
     shutil.copy2(low_ref, active_low)
 
@@ -428,13 +468,16 @@ def run_closed_loop_uv_bake(
         f"python run_pipeline.py uv-bake --high \"{high_poly}\" --low \"{low_poly}\" "
         f"--out \"{work_dir}\" --max-iters {max_iterations} --texture-size {texture_size} --seed {seed}"
     )
+    if xatlas_profile:
+        repro_cmd += (f" --uv-backend xatlas --texels-per-unit {xatlas_profile.texels_per_unit:g}"
+                      f" --min-pack-pct {criteria_config['min_packing_coverage_pct']:g}")
     cfg_payload = {
         "task_type": "uv_bake",
         "high_poly": high_poly.name,
         "low_poly": low_poly.name,
         "texture_size": texture_size,
         "seed": seed,
-        "criteria": asdict(crit),
+        "criteria": criteria_config,
     }
 
     for it in range(1, max_iterations + 1):

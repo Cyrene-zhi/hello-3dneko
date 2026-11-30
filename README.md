@@ -175,6 +175,15 @@
 
 > **最小运行门槛**：如果你只使用核心 3D 闭环能力（`retopo`、`uv-bake`、`cloth-rig`、`smart_face_culler`、`experiments`），本机只需要安装 **Python `>= 3.10`（含 `Pillow`、`requests`） + Blender `4.x/5.x`** 即可 100% 离线运行，无需任何 Node.js 或付费 API 账号。
 
+可选的 UV 重叠裁剪和服装谐波加速库位于 Blender worker 内。Windows 在仓库根目录执行：
+
+```powershell
+New-Item -ItemType Directory -Force blender_scripts/build | Out-Null
+rustc --crate-type cdylib -O blender_scripts/hotloop_kernels.rs -o blender_scripts/build/hotloop_kernels.dll
+```
+
+Linux 和 macOS 将同一编译命令的输出文件分别设为 `blender_scripts/build/libhotloop_kernels.so` 和 `blender_scripts/build/libhotloop_kernels.dylib`。使用与 Blender 一致的 CPU 架构。Blender worker 在首次使用时加载该库，缺少库时使用内置的 NumPy 裁剪与 Python 谐波求解。
+
 ### 作者的多 Agent 协同与 MCP 工具栈（可选外挂）
 
 本项目的研发与日常生产并非单一脚本裸跑，而是由 **多模态 AI Agent + 一组本地 MCP Server** 协同完成的（**主仓库代码与以下外挂完全解耦、零强依赖**，社区用户可按需挑选同生态工具自行组装）：

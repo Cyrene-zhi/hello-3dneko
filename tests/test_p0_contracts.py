@@ -19,12 +19,19 @@ from pipeline.sandbox import export_uv_preserving_mesh, export_welded_geometry_o
 from pipeline.topology_agent_loop import (
     TOOLKIT_SCRIPT, RetopoCriteria, _run_blender, analyze_failure_and_rollback, run_closed_loop_retopo,
 )
+from pipeline.uv_backends import XAtlasProfile, xatlas_available
+from pipeline.uv_bake_agent_loop import UVBakeCriteria, run_closed_loop_uv_bake
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class P0ControlTests(unittest.TestCase):
+    def test_xatlas_profile_rejects_ablation_settings(self):
+        for resolution, density in ((0, 512.0), (512, 512.0), (1024, 0.0), (2048, float("nan"))):
+            with self.assertRaises(ValueError):
+                XAtlasProfile(resolution, density)
+
     def test_triage_calibrates_thin_curved_and_nonmanifold_boundaries(self):
         backends = {"blender_quadriflow": True, "blender_mesh_tools": True}
         curved = {"welded_non_manifold_edges": 0, "welded_shells_count": 1,
@@ -288,3 +295,27 @@ class P0BlenderTests(unittest.TestCase):
             self.assertIn("pymeshlab_nonmanifold", failures)
             self.assertEqual(source.read_bytes(), (output / "checkpoints" / "active_baseline.blend").read_bytes())
             self.assertEqual(list(output.glob("attempts/*/*candidate*")), [])
+
+    def test_xatlas_shared_atlas_bake_and_diffuse_mips(self):
+        if not xatlas_available(self.blender):
+            self.skipTest("Configure optional xatlas 0.0.11 for Blender Python")
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            self.fixture("xatlas_panels", folder)
+            output = folder / "retopo"
+            result = run_closed_loop_uv_bake(
+                high_poly=folder / "atlas-high.blend", low_poly=folder / "atlas-low.blend",
+                work_dir=output, max_iterations=1, texture_size=1024,
+                knowledge_dir=folder / "knowledge", xatlas_profile=XAtlasProfile(1024, 1040),
+                criteria=UVBakeCriteria(min_packing_coverage_pct=65),
+            )
+            self.assertEqual(result["status"], "delivered", result.get("attempt_history"))
+            verdict = result["attempt_history"][0]["verdict"]
+            self.assertTrue(verdict["uv_metrics"]["atlas_mip_audit"]["passed"])
+            report = next((output / "attempts").glob("*/toolkit_exec.json"))
+            steps = json.loads(report.read_bytes())["steps"]
+            self.assertEqual(steps[0]["result"]["atlas_count"], 1)
+            self.assertTrue(steps[0]["result"]["bruteForce"] and steps[0]["result"]["blockAlign"])
+            self.assertEqual((steps[0]["result"]["padding"], steps[0]["result"]["texels_per_unit"]), (2, 1040))
+            self.assertEqual(steps[1]["result"]["baked_pbr"]["bake_calls"], 5)
+            self.fixture("xatlas_mip_verify", folder)

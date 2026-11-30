@@ -18,6 +18,12 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from enclosed_interior_cull import SELECTOR, apply_interior_mask, isolate_interior_preview, make_interior_mask
+
 
 def _parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -25,7 +31,7 @@ def _parse_args():
     p.add_argument("--input", required=True, help="Input .blend or .glb garment asset.")
     p.add_argument("--out-dir", required=True, help="Output directory for previews, mask JSON, and culled mesh.")
     p.add_argument("--mode", choices=["preview", "apply"], default="preview")
-    p.add_argument("--target-mode", choices=["skirt_cavity", "fitted_leg_pouch"], default="skirt_cavity")
+    p.add_argument("--target-mode", choices=["skirt_cavity", "fitted_leg_pouch", SELECTOR], default="skirt_cavity")
     p.add_argument("--mask-json", default="", help="Optional pre-computed selected_faces.json for apply mode.")
     p.add_argument("--z-min-rel", type=float, default=0.14, help="Lower normalized Z bound of skirt pouch zone.")
     p.add_argument("--z-max-rel", type=float, default=0.52, help="Upper normalized Z bound of skirt pouch zone.")
@@ -485,8 +491,20 @@ def main():
     _load_scene(args.input)
     obj = _get_target_mesh()
 
-    if args.mask_json and Path(args.mask_json).is_file():
-        mask_data = json.loads(Path(args.mask_json).read_text(encoding="utf-8"))
+    mask_path = Path(args.mask_json) if args.mask_json else out_dir / "selected_faces.json"
+    use_mask = mask_path.is_file() and (bool(args.mask_json) or (args.mode == "apply" and args.target_mode == SELECTOR))
+    mask_data = json.loads(mask_path.read_text(encoding="utf-8")) if use_mask else {}
+    auto_interior = args.target_mode == SELECTOR or mask_data.get("selector") == SELECTOR
+    if auto_interior:
+        if args.mode == "preview":
+            mask_data = make_interior_mask(obj)
+            mask_path = out_dir / "selected_faces.json"
+            mask_path.write_text(json.dumps(mask_data, ensure_ascii=False, indent=2), encoding="utf-8")
+        elif mask_data.get("selector") != SELECTOR:
+            raise ValueError("Preview enclosed components before applying the mask.")
+        selected_faces = mask_data["selected_faces"]
+        stats = mask_data["inspection"]
+    elif use_mask:
         selected_faces = list(mask_data["selected_faces"])
         stats = mask_data.get("stats", {})
     elif args.target_mode == "fitted_leg_pouch":
@@ -518,13 +536,19 @@ def main():
         )
 
     if args.mode == "preview":
-        preview_img = _render_four_views(obj, out_dir, "01_preview_red_mask.png", highlight_faces=set(selected_faces))
+        if auto_interior:
+            with isolate_interior_preview(obj, selected_faces) as preview:
+                red = set(range(len(preview.data.polygons))) if selected_faces else None
+                preview_img = _render_four_views(preview, out_dir, "01_preview_red_mask.png", highlight_faces=red)
+        else:
+            preview_img = _render_four_views(obj, out_dir, "01_preview_red_mask.png", highlight_faces=set(selected_faces))
         res = {"mode": "preview", "stats": stats, "preview_image": preview_img, "mask_json": str(out_dir / "selected_faces.json")}
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return
 
     before_img = _render_four_views(obj, out_dir, "00_before_cull.png", highlight_faces=None)
-    del_stats = _apply_face_deletion(obj, selected_faces, min_shell_faces=args.min_shell_faces)
+    del_stats = (apply_interior_mask(obj, mask_data) if auto_interior
+                 else _apply_face_deletion(obj, selected_faces, min_shell_faces=args.min_shell_faces))
     stem = Path(args.input).stem
     out_blend = out_dir / f"{stem}_culled.blend"
     out_glb = out_dir / f"{stem}_culled.glb"

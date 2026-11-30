@@ -8,6 +8,18 @@ Review `ray_valid_hit_pct`, `cross_layer_mis_hit_pct`, `slope_decode_angle_error
 
 For HD retexture, `prepare --region-profile "<profile.json>"` accepts ordered rules and positive weights. See `templates/uv_regions/generic.json` for the default and `corset.json` for an opt-in garment profile.
 
+## Fixed xatlas atlas
+
+Use xatlas 0.0.11 built for the Python version in Blender. Install it for that runtime or set `HELLO_3DNEKO_XATLAS_SITE` to a directory holding the compatible wheel contents. Confirm `available_backends.xatlas_py` through `triage`.
+
+```powershell
+python run_pipeline.py uv-bake --high "<high>" --low "<low>" --out "<work>" --uv-backend xatlas --texture-size 1024 --texels-per-unit 1040 --min-pack-pct 65
+```
+
+Choose 1024 or 2048 for both the atlas and the bake. Density is specified in texels per scene world unit and stays fixed through retries. Each page uses 2 px padding, `bruteForce=True`, `blockAlign=True` and bilinear padding. If triangle charting splits a polygon diagonal or overflows the page, the worker can try Blender polygon charts packed by xatlas with the same settings. Read `chart_source` in the execution report. The validator checks coverage, zero overlap, four map dimensions, and the first two mip levels against the re-imported GLB. Input geometry and original part boundaries are preserved.
+
+The worker rejects impossible area budgets and checks the effective density of each part from its packed UV area. The 5% lower tolerance allows raster quantization and catches the library's silent chart downscaling.
+
 ## Visual polish and focal UVs
 
 Audit texel density and matched-camera closeups before editing. If the eye, a motif, or another focal island lacks pixels, give it a dedicated material and UV region. Keep welded geometry and face-corner UV seams intact during edits. Use the reference render and approved 2D design to fix framing and feature placement during image editing, then inspect alpha and landmark alignment before reprojection. Use the texture channels or Toon shader to control metallic accents and specular glare. Verify the result by reloading the baked glTF and rendering the same cameras.

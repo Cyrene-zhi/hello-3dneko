@@ -11,7 +11,7 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector, kdtree
+from mathutils import Matrix, Vector, kdtree
 from mathutils.bvhtree import BVHTree
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -886,37 +886,49 @@ def _normal_aware_snap_bm(bm, mw, mw_inv, ref_bvh, ref_diag, offset=0.0, min_nor
     bm.normal_update()
     max_dist = max(1e-4, ref_diag * float(max_snap_dist_ratio))
     rot_m = mw.to_3x3().normalized()
-    stats = {"snapped_nearest": 0, "snapped_ray_same_side": 0, "skipped_opposite_or_far": 0}
+    identity = tuple(map(tuple, Matrix.Identity(4)))
+    identity_transform = tuple(map(tuple, mw)) == tuple(map(tuple, mw_inv)) == identity
+    default_normal = Vector((0.0, 0.0, 1.0))
+    find_nearest = ref_bvh.find_nearest
+    ray_cast = ref_bvh.ray_cast
+    ray_backstep = max_dist * 0.15
+    ray_limit = max_dist * 1.15
+    nearest_count = ray_count = skipped_count = 0
     for v in bm.verts:
-        p_w = mw @ v.co
-        n_w = (rot_m @ v.normal)
+        p_w = v.co if identity_transform else mw @ v.co
+        n_w = v.normal.copy() if identity_transform else rot_m @ v.normal
         if n_w.length > 1e-8:
             n_w.normalize()
         else:
-            n_w = Vector((0.0, 0.0, 1.0))
+            n_w = default_normal
 
-        loc, hit_n, _, dist = ref_bvh.find_nearest(p_w, max_dist)
+        loc, hit_n, _, _ = find_nearest(p_w, max_dist)
         if loc is not None and hit_n is not None and hit_n.dot(n_w) >= min_normal_dot:
-            v.co = mw_inv @ (loc + hit_n.normalized() * offset)
-            stats["snapped_nearest"] += 1
+            point = loc + hit_n.normalized() * offset if offset else loc
+            v.co = point if identity_transform else mw_inv @ point
+            nearest_count += 1
             continue
 
         # Nearest surface point belonged to opposite face of thin sheet or was too far -> cast bidirectional same-side ray
         best_hit = None
-        for sign in (1.0, -1.0):
-            ray_dir = n_w * sign
-            h_loc, h_n, _, h_dist = ref_bvh.ray_cast(p_w - ray_dir * (max_dist * 0.15), ray_dir, max_dist * 1.15)
+        for ray_dir in (n_w, -n_w):
+            h_loc, h_n, _, _ = ray_cast(p_w - ray_dir * ray_backstep, ray_dir, ray_limit)
             if h_loc is not None and h_n is not None and h_n.dot(n_w) >= min_normal_dot:
                 actual_d = (h_loc - p_w).length
                 if actual_d <= max_dist and (best_hit is None or actual_d < best_hit[0]):
                     best_hit = (actual_d, h_loc, h_n)
         if best_hit is not None:
             _, h_loc, h_n = best_hit
-            v.co = mw_inv @ (h_loc + h_n.normalized() * offset)
-            stats["snapped_ray_same_side"] += 1
+            point = h_loc + h_n.normalized() * offset if offset else h_loc
+            v.co = point if identity_transform else mw_inv @ point
+            ray_count += 1
         else:
-            stats["skipped_opposite_or_far"] += 1
-    return stats
+            skipped_count += 1
+    return {
+        "snapped_nearest": nearest_count,
+        "snapped_ray_same_side": ray_count,
+        "skipped_opposite_or_far": skipped_count,
+    }
 
 
 def action_shrinkwrap_to_reference(params, reference_glb):

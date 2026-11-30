@@ -10,6 +10,7 @@ Use `python run_pipeline.py visual-cull` whenever an AI-generated or retopologiz
 
 | Situation | Recommended Mode | Why |
 | --- | --- | --- |
+| Detached debris or an opposing inner shell inside a closed object | **`--mode preview --auto-interior`** → **`--mode apply`** | Proves enclosure and checks 200 spherical directions, then applies a reviewed mask for eligible whole components. |
 | Clean vertical leg channels, hem trims, flat separation along macro silhouette lines (**Preferred**) | **`--mode bisect`** | Uses `bmesh.ops.bisect_plane` along screen-projected macro lines. Produces **ruler-straight cut edges**, preserves **interpolated UVs & vertex weights**, and avoids jagged triangle edges or stray micro-rings. |
 | Irregular organic blobs or non-planar cavities where straight planes cannot isolate the defect | **`--mode preview --xray-garment`** → **`--mode apply`** | Combines multi-layer X-Ray raycasting + sub-pixel face-centroid sweep + 3D-welded cut-adjacent orphan island cleanup. |
 
@@ -18,7 +19,7 @@ Use `python run_pipeline.py visual-cull` whenever an AI-generated or retopologiz
 ## 2. Standard Closed-Loop Workflow (3 Steps)
 
 ### Step 1 — Capture 10×10 Grid Views & Exact Face-ID Buffers
-Always start with `capture` so the workspace has `capture_meta.json`, `01_grid_capture_sheet.png`, `grid_<view>.png`, and occlusion-aware `face_id_<view>.npy`:
+For manual picking or bisect, start with `capture` so the workspace has `capture_meta.json`, `01_grid_capture_sheet.png`, `grid_<view>.png`, and occlusion-aware `face_id_<view>.npy`:
 
 ```bash
 python run_pipeline.py visual-cull \
@@ -31,6 +32,10 @@ python run_pipeline.py visual-cull \
 Inspect `grid_front_skirt.png` and `grid_bottom_up.png`:
 - Origin `(0.0, 0.0)` is **top-left**, `(1.0, 1.0)` is **bottom-right**.
 - Columns `A..J` map to `x = 0.0..1.0` (`0.1` each); rows `0..9` map to `y = 0.0..1.0` (`0.1` each).
+
+### Automatic preview for enclosed components
+
+Run `visual-cull --mode preview --auto-interior` directly. Review the isolated red-mask sheet and the component counts. Apply the resulting `selected_faces.json` to the same input and target. The mask is checked against the source geometry and only whole eligible components can be applied. The preview protects thin surfaces at a score of 0.60 or above. Uncertain topology stays protected. Use a separate manual pass for connected pouches or art-directed cuts.
 
 ---
 

@@ -7,6 +7,7 @@ from .asset_ids import mesh_part_id
 from .config import DEFAULT_BLENDER_EXE
 from .retopo_backends import AUTOREMESHER_ROUTE, AutoRemesherAdapter, PyMeshLabAdapter
 from .sandbox import ShortPathWorkspace
+from .uv_backends import xatlas_available
 
 
 def _classify(mesh, backends):
@@ -83,7 +84,7 @@ def triage_asset(input_asset, output_dir, *, blender_exe=DEFAULT_BLENDER_EXE):
         backends = {
             **report["available_backends"],
             "autoremesher_cli": AutoRemesherAdapter.discover() is not None,
-            "instant_meshes_cli": False, "xatlas_py": False,
+            "instant_meshes_cli": False, "xatlas_py": xatlas_available(blender_exe),
             "pymeshlab_worker": PyMeshLabAdapter.discover() is not None, "curiomesh_cli": False,
         }
         meshes = report["meshes"]

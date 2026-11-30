@@ -11,17 +11,30 @@ import json
 import math
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from blender_runtime import junk_objects
+from hair_shell_extract import audit_rebuilt_shells, extract_hair_shells, fit_gap_clearance, separate_weld_contacts
+from topology_inspector import load_scene_file
 
 
 def _parse_args() -> argparse.Namespace:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     p = argparse.ArgumentParser(description="Rebuild hair strand control-point JSON into pure-quad anime hair.")
-    p.add_argument("--json", required=True, help="Input strand control-point JSON ([{shape, seq: [[x,y,z,w,t], ...]}])")
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--json", help="Input strand control-point JSON ([{shape, seq: [[x,y,z,w,t], ...]}])")
+    source.add_argument("--input", help="Input hair-only .blend, .glb or .gltf mesh")
+    p.add_argument("--gap-json", default="", help="Optional JSON object containing additional gap_rays")
     p.add_argument("--out-dir", required=True, help="Output directory for .blend, .glb, and 4-view QC render")
     p.add_argument("--meta", default="", help="Optional normalization meta JSON containing {center, scale}")
     p.add_argument("--head", default="", help="Optional reference head .glb/.blend for exact skull fitting")
@@ -33,7 +46,14 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument("--samples", type=int, default=26, help="Resampled longitudinal rings per strand")
     p.add_argument("--res", type=int, default=640, help="Per-tile resolution for 4-view QC render")
     p.add_argument("--no-render", action="store_true", help="Skip Cycles 4-view QC render")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.samples < 2:
+        p.error("--samples must be at least 2")
+    if args.gap_json and not args.input:
+        p.error("--gap-json requires --input")
+    if args.meta and args.input:
+        p.error("--meta applies only to --json input")
+    return args
 
 
 def _hex_to_rgb(hx: str) -> tuple[float, float, float]:
@@ -168,9 +188,10 @@ def _sculpt_strand_curve(
     n_samples: int = 26,
     layer_offset: float = 0.0,
     is_back_long: bool = False,
+    preserve_path: bool = False,
 ):
     p = pts.copy()
-    for _ in range(8):
+    for _ in range(0 if preserve_path else 8):
         p_new = p.copy()
         p_new[1:-1] = 0.25 * p[:-2] + 0.50 * p[1:-1] + 0.25 * p[2:]
         p = p_new
@@ -185,6 +206,8 @@ def _sculpt_strand_curve(
 
     out_p = np.column_stack([np.interp(u_new, u_orig, p[:, k]) for k in range(3)])
     out_w = np.interp(u_new, u_orig, ws)
+    if preserve_path:
+        return out_p, out_w, total
 
     hc = np.array([head_center.x, head_center.y, head_center.z], dtype=np.float64)
     for i in range(n_samples):
@@ -225,7 +248,12 @@ def _add_crescent_anime_strand(
     g_zmax: float,
     tier: int,
     is_front: bool,
-) -> None:
+    *,
+    closed_shell: bool = False,
+    shell_layer=None,
+    shell_index: int = 0,
+    laterals=None,
+):
     n = len(pts)
     profile = [
         (-0.50, -0.08),
@@ -265,8 +293,16 @@ def _add_crescent_anime_strand(
         out_vec.normalize()
 
         b_vec = tang.cross(out_vec)
+        if laterals is not None:
+            lateral = Vector(laterals[i])
+            lateral -= tang * tang.dot(lateral)
+            if lateral.length > 1e-4:
+                b_vec = lateral
         if b_vec.length < 1e-4:
             b_vec = Vector((1.0, 0.0, 0.0))
+            if closed_shell:
+                axis = Vector((0.0, 1.0, 0.0)) if abs(tang.x) > 0.9 else b_vec
+                b_vec = tang.cross(axis)
         b_vec.normalize()
         if prev_b is not None and b_vec.dot(prev_b) < 0:
             b_vec = -b_vec
@@ -280,7 +316,9 @@ def _add_crescent_anime_strand(
             n_vec = -n_vec
 
         base_w = float(ws[i])
-        if is_front:
+        if closed_shell:
+            w = base_w
+        elif is_front:
             if tier == 0:
                 w = max(0.032, min(0.054, base_w * 2.7 + 0.020))
             elif tier == 1:
@@ -303,13 +341,18 @@ def _add_crescent_anime_strand(
         else:
             tip_env = 1.0 + 0.10 * math.sin(math.pi * t / tip_start)
 
-        w_cur = w * root_env * tip_env
-        th_cur = max(0.0018, w_cur * (0.28 if is_front else 0.24))
+        w_cur = w if closed_shell else w * root_env * tip_env
+        th_cur = w_cur * 0.24 if closed_shell else max(0.0018, w_cur * (0.28 if is_front else 0.24))
 
         ring_verts = [bm.verts.new(p + b_vec * (px * w_cur) + n_vec * (py * th_cur)) for (px, py) in profile]
+        if closed_shell:
+            for vertex in ring_verts:
+                vertex[shell_layer] = shell_index
         v_glob = (p.z - g_zmin) / g_zspan
         v_loc = (p.z - s_zmin) / s_zspan
         v_mix = 0.65 * v_glob + 0.35 * v_loc if is_front else 0.85 * v_glob + 0.15 * v_loc
+        if closed_shell:
+            v_mix = 0.96 - 0.92 * t  # Root to tip, independent of world tilt.
         rings.append((ring_verts, max(0.01, min(0.99, v_mix))))
 
     for i in range(n - 1):
@@ -325,6 +368,26 @@ def _add_crescent_anime_strand(
             ub = u_lo + (u_hi - u_lo) * u_prof[jn]
             for loop, uv in zip(f.loops, [(ua, v0), (ub, v0), (ub, v1), (ua, v1)]):
                 loop[uv_layer].uv = uv
+
+    if closed_shell:
+        cap_centers = {}
+        u_center = (u_lo + u_hi) * 0.5
+        for index, v_center in [(0, 0.98), (n - 1, 0.02)]:
+            ring, _ = rings[index]
+            center = bm.verts.new((ring[3].co + ring[7].co) * 0.5)
+            center[shell_layer] = shell_index
+            cap_centers[index] = center
+            cap_uvs = [
+                (u_center + 0.38 * (u_hi - u_lo) * math.cos(j * math.tau / n_prof),
+                 v_center + 0.013 * math.sin(j * math.tau / n_prof))
+                for j in range(n_prof)
+            ]
+            for j in range(0, n_prof, 2):
+                js = [j, j + 1, (j + 2) % n_prof]
+                face = bm.faces.new([center, *(ring[k] for k in js)])
+                for loop, uv in zip(face.loops, [(u_center, v_center), *(cap_uvs[k] for k in js)]):
+                    loop[uv_layer].uv = uv
+        return [ring + ([cap_centers[i]] if i in cap_centers else []) for i, (ring, _) in enumerate(rings)]
 
 
 def _build_recessed_scalp_and_veil(head_center: Vector, head_r: float, back_bottom_z: float, g_zmin: float, g_zmax: float):
@@ -424,7 +487,7 @@ def _apply_smooth_cage_normals(hair_objs: list) -> None:
     bpy.data.objects.remove(cage, do_unlink=True)
 
 
-def _apply_mtoon_luminous_material(hair_objs: list, atlas_path: Path) -> None:
+def _apply_mtoon_luminous_material(hair_objs: list, atlas_path: Path, *, mesh_source=False) -> None:
     mat = bpy.data.materials.new("AnimeHair_Rebuilt_MToon")
     mat.use_nodes = True
     nt = mat.node_tree
@@ -440,10 +503,10 @@ def _apply_mtoon_luminous_material(hair_objs: list, atlas_path: Path) -> None:
         bsdf.inputs["Specular IOR Level"].default_value = 0.03
 
     emit = nt.nodes.new("ShaderNodeEmission")
-    emit.inputs["Strength"].default_value = 0.84
+    emit.inputs["Strength"].default_value = 0.28 if mesh_source else 0.84
 
     mix = nt.nodes.new("ShaderNodeMixShader")
-    mix.inputs["Fac"].default_value = 0.36
+    mix.inputs["Fac"].default_value = 0.20 if mesh_source else 0.36
 
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(tex.outputs["Color"], emit.inputs["Color"])
@@ -551,13 +614,173 @@ def _render_4view(target_objs: list, out_png: Path, res: int = 640) -> str:
     return str(out_png)
 
 
+def _load_shell_strands(path, gap_json, out_dir):
+    if Path(path).suffix.lower() not in {".blend", ".glb", ".gltf"}:
+        raise ValueError("--input requires a .blend, .glb or .gltf hair mesh")
+    declared = []
+    if gap_json:
+        for i, record in enumerate(json.loads(Path(gap_json).read_text(encoding="utf-8"))["gap_rays"]):
+            ray_id = record.get("id", str(i))
+            declared.append({"id": f"declared-{ray_id}", "start": record["start"], "end": record["end"]})
+        if len({ray["id"] for ray in declared}) != len(declared):
+            raise ValueError("Declared gap ray IDs must be unique")
+    load_scene_file(path)
+    scene_objects = list(bpy.context.scene.objects)
+    ignored = set(junk_objects(scene_objects))
+    meshes = [obj for obj in scene_objects if obj.type == "MESH" and obj not in ignored and not obj.hide_render]
+    curves, rays, source = extract_hair_shells(meshes, declared)
+    (out_dir / "gap_rays.json").write_text(json.dumps({"gap_rays": rays}, indent=2), encoding="utf-8")
+    source["gap_rays"] = len(rays)
+    source["auto_probed_shells"] = len({idx for ray in rays for idx in ray.get("shells", [])})
+    strands = [(points, widths, widths * 0.24) for points, widths, _ in curves]
+    profiles = [(source_id, profile) for source_id, (_, _, branches) in enumerate(curves) for profile in branches]
+    return strands, profiles, rays, source
+
+
+def _shrink_blocking_rings(bm, shell_rings, rays):
+    """Trim the rings responsible for intersections instead of narrowing whole ribbons."""
+    if not rays:
+        return
+    lookup = {vertex: (shell_id, ring_id) for shell_id, (rings, _, _) in shell_rings.items()
+              for ring_id, ring in enumerate(rings) for vertex in ring}
+    probes = []
+    for ray in rays:
+        start, end = Vector(ray["start"]), Vector(ray["end"])
+        delta = end - start
+        probes.append((start, delta.normalized(), delta.length))
+    bm.faces.index_update()
+    bm.faces.ensure_lookup_table()
+    for _ in range(28):
+        tree = BVHTree.FromBMesh(bm)
+        cuts = {}
+        for origin, direction, length in probes:
+            _, _, face, _ = tree.ray_cast(origin, direction, length)
+            if face is None:
+                continue
+            for shell_id, ring_id in {lookup[vertex] for vertex in bm.faces[face].verts}:
+                count = len(shell_rings[shell_id][0])
+                for i in range(max(0, ring_id - 1), min(count, ring_id + 2)):
+                    key = (shell_id, i)
+                    cuts[key] = min(cuts.get(key, 1.0), 0.77 if i == ring_id else 0.94)
+        if not cuts:
+            break
+        moved = False
+        for (shell_id, i), requested in cuts.items():
+            rings, centers, widths = shell_rings[shell_id]
+            scale = max(0.0016 / widths[i], requested)
+            if scale >= 1.0:
+                continue
+            center = Vector(centers[i])
+            for vertex in rings[i]:
+                vertex.co = center + (vertex.co - center) * scale
+            widths[i] *= scale
+            moved = True
+        if not moved:
+            break
+
+
+def _resample_source_profile(profile, samples):
+    points, widths, axes = profile
+    lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    distance = np.concatenate(([0.0], np.cumsum(lengths)))
+    u = np.linspace(0.0, distance[-1], samples)
+    def resample(array):
+        return np.column_stack([np.interp(u, distance, column) for column in array.T])
+    # Keep the weight of a long lock and roll its terminal section into the tip.
+    taper = np.interp(np.linspace(0, 1, samples), (0, 0.88, 0.96, 1), (1, 1, 0.83, 0.43))
+    return resample(points), np.interp(u, distance, widths) * taper, resample(axes)
+
+
+def _build_strands(scored, head_center, head_r, samples, g_zmin, g_zmax, *,
+                   width_scale=None, gap_rays=(), profiles=None):
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.verify()
+    from_shells = width_scale is not None
+    shell_layer = bm.verts.layers.int.new("_SOURCE_SHELL") if from_shells else None
+    strand_layer = bm.verts.layers.int.new("_STRAND_ID") if from_shells else None
+    shell_rings = {}
+    built_count = 0
+    for rank, (_, idx, pts, ws, _ts, arc) in enumerate(scored):
+        if rank < int(len(scored) * 0.40):
+            tier, layer_off = 0, 0.000
+        elif rank < int(len(scored) * 0.80):
+            tier, layer_off = 1, 0.0035
+        else:
+            tier, layer_off = 2, 0.0068
+        is_front = float(np.mean(pts[:, 1])) < (head_center.y - 0.025)
+        is_back_long = (not is_front) and (arc > 0.30)
+        res = _sculpt_strand_curve(pts, ws, head_center, head_r, samples, layer_off, is_back_long, preserve_path=from_shells)
+        if res is None:
+            continue
+        p_s, w_s, _ = res
+        laterals = None
+        if profiles is not None:
+            source_id, profile = profiles[idx]
+            if np.any(profile[1] > 0):
+                p_s, w_s, laterals = _resample_source_profile(profile, samples)
+        else:
+            source_id = idx
+        if from_shells:
+            w_s = np.maximum(0.0016, w_s * width_scale)
+            p_s, w_s = fit_gap_clearance(p_s, w_s, gap_rays, 0.0016, cap_width=profiles is None)
+        col = idx % 8
+        rings = _add_crescent_anime_strand(
+            bm, uv_layer, p_s, w_s, head_center, col / 8 + 0.008, (col + 1) / 8 - 0.008,
+            g_zmin, g_zmax, tier, is_front, closed_shell=from_shells, shell_layer=shell_layer, shell_index=source_id,
+            laterals=laterals,
+        )
+        if from_shells:
+            for ring in rings:
+                for vertex in ring:
+                    vertex[strand_layer] = idx
+        if profiles is not None:
+            shell_rings[idx] = (rings, p_s, w_s)
+        built_count += 1
+
+    if from_shells:
+        if profiles is not None:
+            _shrink_blocking_rings(bm, shell_rings, gap_rays)
+        separate_weld_contacts(bm, strand_layer)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    me = bpy.data.meshes.new("AnimeHair_RebuiltStrands")
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new("AnimeHair_RebuiltStrands", me)
+    bpy.context.scene.collection.objects.link(obj)
+    for p in me.polygons:
+        p.use_smooth = True
+    return obj, built_count
+
+
+def _gap_passed(audit, mapping):
+    return (audit["shells"] == len(mapping)
+            and audit["non_manifold_edges"] == 0
+            and not audit["blocked_gap_rays"]
+            and audit["provenance"]["valid"])
+
+
+def _write_report(out_dir, report):
+    (out_dir / "hair_rebuild_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
 def main() -> None:
     args = _parse_args()
     out_dir = Path(args.out_dir)
+    if args.input and Path(args.input).resolve() in (
+        (out_dir / "anime_hair_rebuilt.blend").resolve(),
+        (out_dir / "anime_hair_rebuilt.glb").resolve(),
+    ):
+        raise ValueError("Choose an output directory that does not overwrite the source asset")
     out_dir.mkdir(parents=True, exist_ok=True)
+    if args.input:
+        strands, profiles, rays, source_report = _load_shell_strands(args.input, args.gap_json, out_dir)
+        raw_count = len(strands)
+    else:
+        raw_data = json.loads(Path(args.json).read_text(encoding="utf-8"))
+        raw_count = len(raw_data)
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    raw_data = json.loads(Path(args.json).read_text(encoding="utf-8"))
     center_gltf = np.zeros(3, dtype=np.float64)
     scale = 1.0
     if args.meta and Path(args.meta).is_file():
@@ -596,7 +819,8 @@ def main() -> None:
         head_center = Vector((0.0, 0.0, 0.25))
         head_r = 0.105
 
-    strands = _clean_and_split_strands(raw_data, center_gltf, scale, args.jump_threshold, head_center, head_r)
+    if not args.input:
+        strands = _clean_and_split_strands(raw_data, center_gltf, scale, args.jump_threshold, head_center, head_r)
     if not strands:
         raise RuntimeError("No valid hair strands remained after cleaning.")
 
@@ -612,43 +836,38 @@ def main() -> None:
         arc = float(np.sum(np.linalg.norm(np.diff(pts, axis=0), axis=1)))
         scored.append((float(np.mean(ws)) * 0.6 + arc * 0.4, idx, pts, ws, ts, arc))
     scored.sort(key=lambda x: x[0], reverse=True)
-    n_s = len(scored)
-
-    bm = bmesh.new()
-    uv_layer = bm.loops.layers.uv.verify()
-    cols = 8
-    built_count = 0
-    for rank, (_, idx, pts, ws, ts, arc) in enumerate(scored):
-        if rank < int(n_s * 0.40):
-            tier, layer_off = 0, 0.000
-        elif rank < int(n_s * 0.80):
-            tier, layer_off = 1, 0.0035
+    report = {"raw_strands": raw_count}
+    if args.input:
+        report["source"] = source_report
+        attempts = []
+        report["shell_attempts"] = attempts
+        profile_scored = []
+        for idx, (_, (points, widths, _)) in enumerate(profiles):
+            arc = float(np.sum(np.linalg.norm(np.diff(points, axis=0), axis=1)))
+            profile_scored.append((float(np.mean(widths)) * 0.6 + arc * 0.4, idx, points, widths, widths * 0.24, arc))
+        profile_scored.sort(key=lambda row: row[0], reverse=True)
+        for width_scale, use_profile in ((1.0, True), (0.93, True), (0.85, True), (1.0, False), (0.75, False), (0.5, False), (0.33, False)):
+            mapping = [source_id for source_id, _ in profiles] if use_profile else list(range(source_report["shells"]))
+            strands_obj, built_count = _build_strands(
+                profile_scored if use_profile else scored, head_center, head_r, args.samples, g_zmin, g_zmax,
+                width_scale=width_scale, gap_rays=rays,
+                profiles=profiles if use_profile else None,
+            )
+            seal = audit_rebuilt_shells([strands_obj], rays, mapping)
+            attempts.append({"width_scale": width_scale, "source_profile": use_profile, "expected_shells": len(mapping), **seal})
+            if built_count == len(mapping) and _gap_passed(seal, mapping):
+                break
+            data = strands_obj.data
+            bpy.data.objects.remove(strands_obj, do_unlink=True)
+            bpy.data.meshes.remove(data)
         else:
-            tier, layer_off = 2, 0.0068
-        mean_y = float(np.mean(pts[:, 1]))
-        is_front = mean_y < (head_center.y - 0.025)
-        is_back_long = (not is_front) and (arc > 0.30)
-        res = _sculpt_strand_curve(pts, ws, head_center, head_r, args.samples, layer_off, is_back_long)
-        if res is None:
-            continue
-        p_s, w_s, _ = res
-        col = idx % cols
-        _add_crescent_anime_strand(
-            bm, uv_layer, p_s, w_s, head_center, col / cols + 0.008, (col + 1) / cols - 0.008, g_zmin, g_zmax, tier, is_front
-        )
-        built_count += 1
-
-    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-    me = bpy.data.meshes.new("AnimeHair_RebuiltStrands")
-    bm.to_mesh(me)
-    bm.free()
-    strands_obj = bpy.data.objects.new("AnimeHair_RebuiltStrands", me)
-    bpy.context.scene.collection.objects.link(strands_obj)
-    for p in me.polygons:
-        p.use_smooth = True
-
-    scalp_veil = _build_recessed_scalp_and_veil(head_center, head_r, g_zmin, g_zmin, g_zmax)
-    hair_objs = [strands_obj, scalp_veil]
+            _write_report(out_dir, {**report, "status": "FAIL", "reason": "shell_or_gap_validation"})
+            raise RuntimeError("Rebuilt strands did not preserve welded shells and gap rays")
+        hair_objs = [strands_obj]
+    else:
+        strands_obj, built_count = _build_strands(scored, head_center, head_r, args.samples, g_zmin, g_zmax)
+        scalp_veil = _build_recessed_scalp_and_veil(head_center, head_r, g_zmin, g_zmin, g_zmax)
+        hair_objs = [strands_obj, scalp_veil]
 
     _apply_smooth_cage_normals(hair_objs)
     atlas_p = (
@@ -661,7 +880,7 @@ def main() -> None:
             _hex_to_rgb(args.tip_hex),
         )
     )
-    _apply_mtoon_luminous_material(hair_objs, atlas_p)
+    _apply_mtoon_luminous_material(hair_objs, atlas_p, mesh_source=bool(args.input))
 
     total_polys = sum(len(o.data.polygons) for o in hair_objs)
     quad_polys = sum(sum(1 for p in o.data.polygons if len(p.vertices) == 4) for o in hair_objs)
@@ -669,21 +888,45 @@ def main() -> None:
 
     out_blend = out_dir / "anime_hair_rebuilt.blend"
     out_glb = out_dir / "anime_hair_rebuilt.glb"
-    bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=str(out_blend))
-
     bpy.ops.object.select_all(action="DESELECT")
     for o in hair_objs:
         o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(out_glb), export_format="GLB", use_selection=True)
+    if args.input:
+        with TemporaryDirectory(dir=out_dir, prefix="hair-stage-") as staging:
+            staged_glb = Path(staging) / out_glb.name
+            bpy.ops.export_scene.gltf(filepath=str(staged_glb), export_format="GLB", use_selection=True, export_attributes=True)
+            previous = set(bpy.context.scene.objects)
+            bpy.ops.import_scene.gltf(filepath=str(staged_glb))
+            imported = set(bpy.context.scene.objects) - previous
+            final_audit = audit_rebuilt_shells([obj for obj in imported if obj.type == "MESH"], rays, mapping)
+            report["glb_reimport"] = final_audit
+            for obj in imported:
+                bpy.data.objects.remove(obj, do_unlink=True)
+            if not _gap_passed(final_audit, mapping) or quad_ratio < 1.0:
+                _write_report(out_dir, {**report, "status": "FAIL", "reason": "export_shell_or_quad_validation"})
+                raise RuntimeError("Re-imported GLB failed shell, gap or quad validation")
+            staged_glb.replace(out_glb)
+        (out_dir / "source_strand_map.json").write_text(json.dumps([
+            {"strand_id": i, "source_shell": source_id} for i, source_id in enumerate(mapping)
+        ], indent=2), encoding="utf-8")
+        extracted = [shape for _, shape in profiles] if use_profile else strands
+        controls = []
+        for i, ((points, widths, _), source_id) in enumerate(zip(extracted, mapping)):
+            seq = [[float(x), float(z), float(-y), float(width), float(width * 0.24)]
+                   for (x, y, z), width in zip(points, widths)]
+            controls.append({"strand_id": i, "source_shell": source_id, "shape": "crescent", "seq": seq})
+        (out_dir / "extracted_strands.json").write_text(json.dumps(controls, indent=2), encoding="utf-8")
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=str(out_blend))
+    if not args.input:
+        bpy.ops.export_scene.gltf(filepath=str(out_glb), export_format="GLB", use_selection=True)
 
     qc_png = ""
     if not args.no_render:
         qc_png = _render_4view(hair_objs + head_objs, out_dir / "anime_hair_rebuilt_4view.png", res=args.res)
 
-    rep = {
+    report.update({
         "status": "PASS" if quad_ratio >= 0.99 else "WARN",
-        "raw_strands": len(raw_data),
         "cleaned_strands": built_count,
         "total_polys": total_polys,
         "quad_ratio": quad_ratio,
@@ -691,9 +934,8 @@ def main() -> None:
         "out_glb": str(out_glb),
         "atlas": str(atlas_p),
         "qc_sheet": qc_png,
-    }
-    (out_dir / "hair_rebuild_report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps(rep, ensure_ascii=False, indent=2))
+    })
+    _write_report(out_dir, report)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 """Programmatically generated meshes and headless P0 contract assertions."""
 
 import json
-from math import cos, radians, sin, tau
+from math import cos, pi, radians, sin, tau
 from pathlib import Path
 import shutil
 import sys
@@ -21,7 +21,7 @@ from gap_coverage_validator import check_shell_contract, sample_shells
 from normal_bake_diagnostics import diagnose_normal_bake, trace_normal_probes
 from topology_inspector import compute_symmetric_fidelity, inspect_mesh_object, load_scene_file
 from uv_bake_toolkit import action_bake_pbr_maps
-from uv_bake_validator import evaluate_uv_and_bake
+from uv_bake_validator import _load_image_pixels, evaluate_uv_and_bake
 from topology_toolkit import _autoremesh_part, _set_active_object, action_autoremesher_retopo
 from pipeline.retopo_backends import AutoRemesherError
 from pipeline.sandbox import ShortPathWorkspace
@@ -250,6 +250,79 @@ def pymeshlab_nonmanifold_source(root):
     mesh("Nonmanifold", [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1)],
          [(0, 1, 2), (1, 0, 3), (0, 1, 4)])
     save(root / "nonmanifold.blend")
+
+
+def xatlas_panels(root):
+    for stem, steps in (("atlas-low", 24), ("atlas-high", 72)):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        for part, color in enumerate(((0.75, 0.04, 0.04), (0.04, 0.15, 0.75))):
+            vertices, faces = [], []
+            for j in range(steps + 1):
+                for i in range(steps + 1):
+                    u, v = i / steps, j / steps
+                    z = 0.043 * sin(2 * pi * u) * cos(pi * v) + 0.011 * sin(4 * pi * v)
+                    vertices.append((u * 0.88, v * 0.405 + part * 0.43, z))
+            for j in range(steps):
+                for i in range(steps):
+                    a = j * (steps + 1) + i
+                    faces.append((a, a + 1, a + steps + 2, a + steps + 1))
+            obj = mesh(f"Panel_{part}", vertices, faces)
+            paint(obj, color)
+            for face in obj.data.polygons:
+                face.use_smooth = True
+        save(root / f"{stem}.blend")
+
+
+def xatlas_mip_verify(root):
+    from atlas_mip_audit import _rasterize, audit_mip_labels
+    from xatlas_uv import XAtlasProfile, unwrap_xatlas
+
+    # A four-pixel mip footprint must report contamination for touching charts.
+    touching = np.zeros((8, 8), dtype=np.int32)
+    touching[:, :3] = 1
+    touching[:, 3:] = 2
+    assert all(level["mixed_box_blocks"] > 0 for level in audit_mip_labels(touching))
+
+    delivery = root / "retopo" / "deliverables"
+    load_scene_file(delivery / "atlas-low_uv_baked.blend")
+    data = sorted((obj.data for obj in bpy.context.scene.objects if obj.type == "MESH"), key=lambda item: item.name)
+    assert len(data) == 2
+    assert all(len(mesh.polygons) == 576 and all(face.loop_total == 4 for face in mesh.polygons) for mesh in data)
+
+    load_scene_file(delivery / "atlas-low_uv_baked.glb")
+    diff = _load_image_pixels(delivery / "textures" / "atlas_baked_diffuse.png")
+    size = diff.shape[0]
+    triangles, owners = [], []
+    for obj in sorted(bpy.context.scene.objects, key=lambda item: item.name):
+        if obj.type != "MESH":
+            continue
+        mesh = obj.data
+        mesh.calc_loop_triangles()
+        owner = 1 if obj.name == "Panel_0" else 2
+        for triangle in mesh.loop_triangles:
+            triangles.append([tuple(mesh.uv_layers.active.uv[index].vector) for index in triangle.loops])
+            owners.append(owner)
+    labels, collisions = _rasterize(np.array(triangles), owners, size)
+    assert collisions == 0 and set(np.unique(labels)) == {0, 1, 2}
+    y, x = np.nonzero(labels)
+    correct = np.where(labels[y, x] == 1, 0, 2)
+    statistics = []
+    for level in (1, 2):
+        step = 2 ** level
+        mip = diff.reshape(size // step, step, size // step, step, 4).mean(axis=(1, 3))
+        samples = mip[y // step, x // step]
+        rows = np.arange(len(samples))
+        leak = int(np.count_nonzero(samples[rows, 2 - correct] >= samples[rows, correct]))
+        assert leak == 0, (level, leak)
+        statistics.append({"level": level, "sample_count": len(samples), "wrong_dominant_color": leak})
+    (root / "diffuse_mip_verification.json").write_text(json.dumps(statistics), encoding="utf-8")
+    meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    try:
+        unwrap_xatlas(meshes, XAtlasProfile(1024, 1800))
+    except RuntimeError as error:
+        assert str(error).startswith("xatlas_density_overflow"), error
+    else:
+        raise AssertionError("An impossible fixed density was accepted")
 
 
 def exchange_source(root):

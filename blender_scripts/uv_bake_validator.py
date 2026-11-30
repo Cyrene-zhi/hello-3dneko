@@ -1,9 +1,11 @@
 """Independent Validator for Autonomous UV Unwrapping, Overlap/Stretch Audit, and PBR+AO Baking."""
 
 import argparse
+import ctypes
 import json
 import sys
 from collections import defaultdict, deque
+from functools import lru_cache
 from pathlib import Path
 
 import bpy
@@ -16,6 +18,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from topology_inspector import inspect_current_scene, load_scene_file  # noqa: E402
 from topology_validator import _render_qc_views  # noqa: E402
+from hotloop_native import native_library  # noqa: E402
 
 
 def _parse_args():
@@ -84,6 +87,96 @@ def _clip_tris_overlap_area(tri_a, tri_b):
                     subject.append(((n1 * dpx - n2 * dcx) / denom, (n1 * dpy - n2 * dcy) / denom))
             s_pt = e_pt
     return abs(_poly_signed_area(subject))
+
+
+@lru_cache(maxsize=1)
+def _native_clipper():
+    library = native_library()
+    if library is None:
+        return None
+    clip = library.neko_clip_triangle_pairs_v1
+    clip.argtypes = [
+        np.ctypeslib.ndpointer(dtype=np.float64, ndim=3, flags="C_CONTIGUOUS"),
+        ctypes.c_size_t,
+        np.ctypeslib.ndpointer(dtype=np.uintp, ndim=2, flags="C_CONTIGUOUS"),
+        ctypes.c_size_t,
+        np.ctypeslib.ndpointer(dtype=np.float64, ndim=1, flags="C_CONTIGUOUS"),
+    ]
+    clip.restype = None
+    return clip
+
+
+def _clip_triangle_pairs(triangles, pairs):
+    """Batch the same Sutherland-Hodgman clip used for single triangle pairs."""
+    if len(pairs) < 32:
+        return np.array([_clip_tris_overlap_area(triangles[a].tolist(), triangles[b].tolist()) for a, b in pairs])
+
+    clip = _native_clipper()
+    if clip is not None:
+        triangles = np.ascontiguousarray(triangles, dtype=np.float64)
+        pairs = np.ascontiguousarray(pairs, dtype=np.uintp)
+        if triangles.shape[1:] != (3, 2) or pairs.shape != (len(pairs), 2) or pairs.max() >= len(triangles):
+            raise ValueError("Invalid UV triangle pairs")
+        areas = np.empty(len(pairs), dtype=np.float64)
+        clip(triangles, len(triangles), pairs, len(pairs), areas)
+        return areas
+    return _clip_triangle_pairs_numpy(triangles, np.asarray(pairs))
+
+
+def _clip_triangle_pairs_numpy(triangles, pairs):
+    """Clip independent pairs in parallel with the scalar clipper's edge tests."""
+    subject = triangles[pairs[:, 0]]
+    clip = triangles[pairs[:, 1]]
+    for points in (subject, clip):
+        x, y = points.transpose(2, 0, 1)
+        terms = x * np.roll(y, -1, axis=1) - np.roll(x, -1, axis=1) * y
+        inverted = (terms[:, 0] + terms[:, 1] + terms[:, 2]) < 0
+        points[inverted] = points[inverted][:, [0, 2, 1]]
+
+    counts = np.full(len(pairs), 3, dtype=np.intp)
+    for edge in range(3):
+        width = subject.shape[1]
+        slots = np.arange(width)[None, :]
+        valid = slots < counts[:, None]
+        prev_slots = np.where(slots == 0, np.maximum(counts[:, None] - 1, 0), slots - 1)
+        prev = subject[np.arange(len(pairs))[:, None], prev_slots]
+
+        cx1, cy1 = clip[:, edge, :].T[:, :, None]
+        cx2, cy2 = clip[:, (edge + 1) % 3, :].T[:, :, None]
+        ex, ey = subject.transpose(2, 0, 1)
+        sx, sy = prev.transpose(2, 0, 1)
+        end_inside = (cx2 - cx1) * (ey - cy1) - (cy2 - cy1) * (ex - cx1) >= -1e-11
+        start_inside = (cx2 - cx1) * (sy - cy1) - (cy2 - cy1) * (sx - cx1) >= -1e-11
+        dcx, dcy = cx1 - cx2, cy1 - cy2
+        dpx, dpy = sx - ex, sy - ey
+        denom = dcx * dpy - dcy * dpx
+        crossing = valid & (start_inside != end_inside) & (np.abs(denom) > 1e-15)
+        keep = valid & end_inside
+
+        # Each input edge emits its intersection first, then its inside endpoint.
+        next_slots = np.cumsum(crossing.astype(np.intp) + keep, axis=1)
+        counts = next_slots[:, -1]
+        clipped = np.zeros((len(pairs), max(1, int(counts.max())), 2))
+        rows, cols = np.nonzero(crossing)
+        n1 = (cx1 * cy2 - cy1 * cx2)[rows, 0]
+        n2 = (sx * ey - sy * ex)[rows, cols]
+        clipped[rows, next_slots[rows, cols] - 1 - keep[rows, cols], 0] = (
+            n1 * dpx[rows, cols] - n2 * dcx[rows, 0]
+        ) / denom[rows, cols]
+        clipped[rows, next_slots[rows, cols] - 1 - keep[rows, cols], 1] = (
+            n1 * dpy[rows, cols] - n2 * dcy[rows, 0]
+        ) / denom[rows, cols]
+        rows, cols = np.nonzero(keep)
+        clipped[rows, next_slots[rows, cols] - 1] = subject[rows, cols]
+        subject = clipped
+
+    slots = np.arange(subject.shape[1])[None, :]
+    following = np.where(slots + 1 < counts[:, None], slots + 1, 0)
+    next_x, next_y = subject[np.arange(len(pairs))[:, None], following].transpose(2, 0, 1)
+    x, y = subject.transpose(2, 0, 1)
+    terms = np.where(slots < counts[:, None], x * next_y - next_x * y, 0.0)
+    areas = 0.5 * np.abs(np.add.accumulate(terms, axis=1)[:, -1])
+    return np.where(counts >= 3, areas, 0.0)
 
 
 def inspect_uv_geometry(mesh_obj, overlap_faces=None):
@@ -216,8 +309,24 @@ def inspect_uv_geometry(mesh_obj, overlap_faces=None):
                 grid[(gx, gy)].append(ti)
 
     checked_pairs = set()
+    triangles = np.asarray(tris_uv, dtype=np.float64)
+    pending = []
     overlap_pairs = 0
     overlap_area = 0.0
+
+    def accumulate_overlap():
+        nonlocal overlap_pairs, overlap_area
+        areas = _clip_triangle_pairs(triangles, pending)
+        hits = np.flatnonzero(areas > 2e-8)
+        overlap_pairs += len(hits)
+        for inter in areas[hits].tolist():
+            overlap_area += inter
+        if overlap_faces is not None:
+            for index in hits:
+                ta, tb = pending[index]
+                overlap_faces.add(tuple(sorted((face_ids[ta], face_ids[tb]))))
+        pending.clear()
+
     for cell_tris in grid.values():
         if len(cell_tris) < 2:
             continue
@@ -236,12 +345,11 @@ def inspect_uv_geometry(mesh_obj, overlap_faces=None):
                 # Adjacent UV triangles along an unfolded edge share >= 2 UV corners; only check non-adjacent or single-corner
                 if overlap_faces is None and len(tris_uv_keys[ta] & tris_uv_keys[tb]) >= 2:
                     continue
-                inter = _clip_tris_overlap_area(tris_uv[ta], tris_uv[tb])
-                if inter > 2e-8:
-                    overlap_pairs += 1
-                    overlap_area += inter
-                    if overlap_faces is not None:
-                        overlap_faces.add(tuple(sorted((face_ids[ta], face_ids[tb]))))
+                pending.append((ta, tb))
+                if len(pending) == 4096:
+                    accumulate_overlap()
+    if pending:
+        accumulate_overlap()
 
     overlap_pct = round(100.0 * overlap_area / max(1e-9, total_uv_area), 3) if total_uv_area > 1e-9 else 100.0
     eff_pack_cov = round(max(0.0, min(100.0, 100.0 * max(0.0, total_uv_area - overlap_area))), 2)
@@ -255,6 +363,8 @@ def inspect_uv_geometry(mesh_obj, overlap_faces=None):
         "uv_overlapping_tri_pairs": overlap_pairs,
         "uv_overlap_area_pct": overlap_pct,
         "uv_packing_coverage_pct": eff_pack_cov,
+        "uv_area": total_uv_area,
+        "world_surface_area": total_3d_area,
         "uv_mean_stretch": round(mean_stretch, 3),
         "uv_p95_stretch": round(p95_stretch, 3),
     }
@@ -324,7 +434,9 @@ def inspect_baked_maps(mesh_obj, textures_dir):
         ys = np.array([max(0, min(h - 1, int(v * (h - 1)))) for _, v in uvs], dtype=np.int32)
         return arr[ys, xs]
 
-    report = {"valid": True, "maps_present": sorted(found_imgs.keys())}
+    report = {"valid": True, "maps_present": sorted(found_imgs.keys()),
+              "map_dimensions": {name: [int(image.shape[1]), int(image.shape[0])]
+                                 for name, image in found_imgs.items() if image is not None}}
 
     diff_s = _sample_px(found_imgs.get("diffuse"))
     if diff_s is not None:
@@ -422,6 +534,19 @@ def evaluate_uv_and_bake(uv_rep, bake_rep, fidelity, criteria):
             )
 
     bake_ok = True
+    if profile := criteria.get("xatlas_profile"):
+        mip = uv_rep.get("atlas_mip_audit", {})
+        if not mip.get("passed") or uv_rep.get("uv_overlapping_tri_pairs"):
+            uv_ok = False
+            blocking.append("UVAtlasIsolation: overlapping charts or mip footprint contamination")
+        if uv_rep.get("effective_texels_per_unit", 0) < 0.95 * profile["texels_per_unit"]:
+            uv_ok = False
+            blocking.append("UVAtlasDensity: packed UV area fell below the requested density tolerance")
+        expected = [profile["resolution"]] * 2
+        dimensions = bake_rep.get("map_dimensions", {})
+        if any(dimensions.get(role) != expected for role in ("diffuse", "normal", "ao", "orm")):
+            bake_ok = False
+            blocking.append(f"BakeAtlasResolution: expected {expected} for all packed maps")
     diagnostics = bake_rep.get("normal_diagnostics")
     if diagnostics:
         if diagnostics["ray_valid_hit_pct"] < criteria["min_bake_coverage"] * 100:
@@ -514,7 +639,15 @@ def main():
         bpy.ops.object.join()
     primary = bpy.context.view_layer.objects.active if len(meshes) > 1 and has_uv else meshes[0]
 
-    uv_rep = inspect_uv_geometry(primary) if has_uv else {"has_uv": False}
+    profile = criteria.get("xatlas_profile")
+    uv_rep = inspect_uv_geometry(primary, overlap_faces=set() if profile else None) if has_uv else {"has_uv": False}
+    if profile and has_uv:
+        from atlas_mip_audit import audit_atlas_mips
+
+        uv_rep["atlas_mip_audit"] = audit_atlas_mips(primary.data, profile["resolution"])
+        uv_rep["effective_texels_per_unit"] = profile["resolution"] * (
+            uv_rep["uv_area"] / uv_rep["world_surface_area"]
+        ) ** 0.5
     bake_rep = inspect_baked_maps(primary, args.textures_dir)
     diagnostics = Path(args.textures_dir) / "normal_diagnostics.json" if args.textures_dir else None
     if diagnostics and diagnostics.is_file():

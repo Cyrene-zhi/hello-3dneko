@@ -21,6 +21,19 @@ from blender_runtime import cycles_devices, junk_objects
 from gap_coverage_validator import check_shell_contract, sample_shells
 
 
+def principal_extents(points):
+    if len(points) < 3:
+        return np.zeros(3)
+    coordinates = np.asarray(points)
+    centered = coordinates - coordinates.mean(axis=0)
+    axes = np.linalg.eigh(centered.T @ centered)[1]
+    return np.sort(np.ptp(centered @ axes, axis=0))
+
+
+def thin_sheet_score(extents):
+    return 1.0 - float(extents[0] / extents[1]) if extents[1] > 1e-8 else 0.0
+
+
 def _parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
@@ -357,13 +370,8 @@ def inspect_mesh_object(mesh_obj, debris_max_verts=24):
         normal = np.asarray((normal_matrix @ poly.normal).normalized())
         orientation += area * np.outer(normal, normal)
     dominance = float(np.linalg.eigvalsh(orientation)[-1] / surface_area) if surface_area else 0.0
-    extents = np.zeros(3)
-    if len(pts) >= 3:
-        coordinates = np.asarray(pts)
-        centered = coordinates - coordinates.mean(axis=0)
-        axes = np.linalg.eigh(centered.T @ centered)[1]
-        extents = np.sort(np.ptp(centered @ axes, axis=0))
-    thinness = 1.0 - float(extents[0] / extents[1]) if extents[1] > 1e-8 else 0.0
+    extents = principal_extents(pts)
+    thinness = thin_sheet_score(extents)
     slenderness = float(extents[2] / max(extents[1], 1e-8)) if surface_area else 0.0
     dims = [0.0, 0.0, 0.0]
     if pts:

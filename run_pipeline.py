@@ -22,6 +22,7 @@ from pipeline.experiment_ledger import compute_ledger_summary, load_experiments,
 from pipeline.stages import STAGE_ORDER, run_stage_range
 from pipeline.topology_agent_loop import RetopoCriteria, run_closed_loop_retopo
 from pipeline.uv_bake_agent_loop import UVBakeCriteria, run_closed_loop_uv_bake
+from pipeline.uv_backends import DEFAULT_TEXELS_PER_UNIT, XAtlasProfile
 from pipeline.cloth_rig_agent_loop import ClothRigCriteria, run_closed_loop_cloth_rig
 from pipeline.uv_hd_retex import add_parser as add_uv_hd_retex_parser
 
@@ -117,6 +118,17 @@ def cmd_retopo(args: argparse.Namespace) -> int:
 
 
 def cmd_uv_bake(args: argparse.Namespace) -> int:
+    profile = None
+    if args.uv_backend == "xatlas":
+        try:
+            density = DEFAULT_TEXELS_PER_UNIT if args.texels_per_unit is None else args.texels_per_unit
+            profile = XAtlasProfile(args.texture_size, density)
+        except ValueError as error:
+            print(json.dumps({"status": "failed", "reason": str(error)}))
+            return 1
+    elif args.texels_per_unit is not None:
+        print(json.dumps({"status": "failed", "reason": "--texels-per-unit requires --uv-backend xatlas"}))
+        return 1
     criteria = UVBakeCriteria(
         max_overlap_pct=args.max_overlap_pct,
         max_p95_stretch=args.max_p95_stretch,
@@ -133,6 +145,8 @@ def cmd_uv_bake(args: argparse.Namespace) -> int:
         texture_size=args.texture_size,
         seed=args.seed,
         dry_run=args.dry_run,
+        xatlas_profile=profile,
+        knowledge_dir=args.knowledge_dir,
     )
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0 if res.get("status") in ("delivered", "dry_run") else 1
@@ -217,6 +231,8 @@ def cmd_visual_cull(args: argparse.Namespace) -> int:
         cmd.extend(["--target-mesh", args.target_mesh])
     if args.xray_garment:
         cmd.append("--xray-garment")
+    if args.auto_interior:
+        cmd.append("--auto-interior")
     if args.mask_json:
         cmd.extend(["--mask-json", str(Path(args.mask_json).resolve())])
     for pk in args.pick or []:
@@ -370,8 +386,8 @@ def cmd_hair_rebuild(args: argparse.Namespace) -> int:
         "--python",
         str(script),
         "--",
-        "--json",
-        str(Path(args.json).resolve()),
+        "--input" if args.input else "--json",
+        str(Path(args.input or args.json).resolve()),
         "--out-dir",
         str(Path(args.out).resolve()),
         "--root-hex",
@@ -387,6 +403,8 @@ def cmd_hair_rebuild(args: argparse.Namespace) -> int:
     ]
     if args.meta:
         cmd.extend(["--meta", str(Path(args.meta).resolve())])
+    if args.gap_json:
+        cmd.extend(["--gap-json", str(Path(args.gap_json).resolve())])
     if args.head:
         cmd.extend(["--head", str(Path(args.head).resolve())])
     if args.atlas:
@@ -466,6 +484,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_uvb.add_argument("--out", required=True, help="Output UV & Baking working directory")
     p_uvb.add_argument("--max-iters", type=int, default=4)
     p_uvb.add_argument("--texture-size", type=int, default=2048)
+    p_uvb.add_argument("--uv-backend", choices=("blender", "xatlas"), default="blender")
+    p_uvb.add_argument("--texels-per-unit", type=float, help="Fixed xatlas texels per world unit")
+    p_uvb.add_argument("--knowledge-dir", type=Path, help="Local history directory override")
     p_uvb.add_argument("--max-overlap-pct", type=float, default=0.8)
     p_uvb.add_argument("--max-p95-stretch", type=float, default=4.5)
     p_uvb.add_argument("--min-pack-pct", type=float, default=30.0)
@@ -507,6 +528,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vc.add_argument("--exclude", action="append", default=[])
     p_vc.add_argument("--bisect", action="append", default=[])
     p_vc.add_argument("--xray-garment", action="store_true")
+    p_vc.add_argument("--auto-interior", action="store_true", help="Preview enclosed components using 200 views.")
     p_vc.add_argument("--xray-depth-m", type=float, default=0.12)
     p_vc.add_argument("--bisect-depth-m", type=float, default=0.22)
     p_vc.add_argument("--grow-angle-deg", type=float, default=38.0)
@@ -579,9 +601,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_hr = sub.add_parser(
         "hair-rebuild",
-        help="Rebuild hair strand control-point JSON (e.g. CHARM output) into pure-quad arched anime hair with Smooth Cage normals",
+        help="Rebuild separate mesh shells or control-point JSON into quad crescent hair with Smooth Cage normals",
     )
-    p_hr.add_argument("--json", required=True, help="Input strand control-point JSON")
+    hair_source = p_hr.add_mutually_exclusive_group(required=True)
+    hair_source.add_argument("--json", help="Input strand control-point JSON")
+    hair_source.add_argument("--input", help="Input hair-only .blend, .glb or .gltf mesh")
+    p_hr.add_argument("--gap-json", default="", help="Additional world-space gap rays for mesh input")
     p_hr.add_argument("--out", required=True, help="Output directory")
     p_hr.add_argument("--meta", default="", help="Optional normalization meta JSON ({center, scale})")
     p_hr.add_argument("--head", default="", help="Optional reference head .glb/.blend")

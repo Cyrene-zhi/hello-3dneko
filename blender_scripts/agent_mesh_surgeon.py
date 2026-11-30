@@ -26,12 +26,13 @@ import bpy
 import numpy as np
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
+
+from face_id_rays import build_face_bvh as _build_bvh, raycast_face_ids
 
 from blender_runtime import configure_cycles, remove_export_junk
 
@@ -289,37 +290,13 @@ def _render_single_array(tmp_path: Path, res: int) -> np.ndarray:
     return arr
 
 
-def _build_bvh(obj) -> BVHTree:
-    deps = bpy.context.evaluated_depsgraph_get()
-    ev = obj.evaluated_get(deps)
-    me = ev.to_mesh()
-    mw = obj.matrix_world
-    verts = [mw @ v.co for v in me.vertices]
-    polys = [tuple(p.vertices) for p in me.polygons]
-    ev.to_mesh_clear()
-    return BVHTree.FromPolygons(verts, polys)
-
-
 def _raycast_face_id(cam, target_obj, occluders: list, id_res: int) -> np.ndarray:
-    t_bvh = _build_bvh(target_obj)
+    t_bvh, bounds = _build_bvh(target_obj, with_bounds=True)
     o_bvhs = [_build_bvh(o) for o in occluders]
     scene = bpy.context.scene
     frame = [cam.matrix_world @ v for v in cam.data.view_frame(scene=scene)]
-    tr, br, bl, tl = frame[0], frame[1], frame[2], frame[3]
     origin = cam.matrix_world.translation.copy()
-    vec_r, vec_d = tr - tl, bl - tl
-    id_map = np.full((id_res, id_res), -1, dtype=np.int32)
-    for row in range(id_res):
-        row_base = tl + vec_d * ((row + 0.5) / id_res)
-        for col in range(id_res):
-            rdir = (row_base + vec_r * ((col + 0.5) / id_res) - origin).normalized()
-            loc, _, f_idx, dist = t_bvh.ray_cast(origin, rdir, 50.0)
-            if loc is None or f_idx is None:
-                continue
-            if any((ob.ray_cast(origin, rdir, dist - 1e-4)[0] is not None) for ob in o_bvhs):
-                continue
-            id_map[row, col] = int(f_idx)
-    return id_map
+    return raycast_face_ids(frame, origin, t_bvh, o_bvhs, id_res, strict_occlusion=False, bounds=bounds)
 
 
 def _render_triptych_and_ids(target_obj, occluders: list, cam_spec: dict, renders_dir: Path, res: int, id_res: int, selected_faces: set[int]) -> dict:

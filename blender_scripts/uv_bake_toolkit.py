@@ -410,7 +410,7 @@ def _combine_full_orm_image(name, ao_img, rough_img, met_img, out_path):
     return orm_img
 
 
-def _backup_and_wire_ao_emit(ref_obj, ao_distance=0.08, ao_samples=16):
+def _backup_and_wire_ao_emit(ref_obj, ao_distance=0.08, ao_samples=16, *, only_reference=False):
     """Wire a distance-clamped ShaderNodeAmbientOcclusion via Emission so enclosed cloth interiors do not bake solid black."""
     backups = []
     for mat in dict.fromkeys(ref_obj.data.materials):
@@ -426,6 +426,7 @@ def _backup_and_wire_ao_emit(ref_obj, ao_distance=0.08, ao_samples=16):
         orig_surf = out_node.inputs["Surface"].links[0].from_socket if out_node.inputs["Surface"].is_linked else None
         ao_n = nodes.new("ShaderNodeAmbientOcclusion")
         ao_n.samples = int(ao_samples)
+        ao_n.only_local = only_reference
         ao_n.inputs["Distance"].default_value = float(ao_distance)
         em_n = nodes.new("ShaderNodeEmission")
         links.new(ao_n.outputs["AO"], em_n.inputs["Color"])
@@ -544,7 +545,8 @@ def action_bake_pbr_maps(params, reference_glb, textures_out_dir):
     target = meshes[0]
     face_ranges = {mesh_part_id(target.name): [0, len(target.data.polygons)]}
     if len(meshes) > 1:
-        _pack_shared_atlas(meshes, size, margin)
+        if not params.get("shared_atlas_ready"):
+            _pack_shared_atlas(meshes, size, margin)
         target, face_ranges = _temporary_atlas_mesh(meshes)
     reference, imported = _import_temp_reference(reference_glb)
     scene = bpy.context.scene
@@ -608,7 +610,7 @@ def action_bake_pbr_maps(params, reference_glb, textures_out_dir):
         with _bake_emission(reference, "Metallic"):
             metal, metal_image = bake("metallic", "EMIT")
         ao_backups = _backup_and_wire_ao_emit(reference, ao_distance=float(params.get("ao_distance", 0.08)),
-                                             ao_samples=samples)
+                                             ao_samples=samples, only_reference=params.get("shared_atlas_ready", False))
         try:
             ao, ao_image = bake("ao", "EMIT")
         finally:
@@ -660,8 +662,23 @@ def action_bake_pbr_maps(params, reference_glb, textures_out_dir):
             bpy.data.objects.remove(obj, do_unlink=True)
 
 
+def action_unwrap_xatlas(params, uv_layout_dir):
+    from xatlas_uv import XAtlasProfile, unwrap_xatlas
+
+    meshes = sorted(_get_primary_meshes(), key=lambda obj: obj.name)
+    report = unwrap_xatlas(meshes, XAtlasProfile(**params))
+    preview = _temporary_atlas_mesh(meshes)[0] if len(meshes) > 1 else meshes[0]
+    try:
+        _export_uv_layout_pil(preview, Path(uv_layout_dir) / "atlas_uv_layout.png", res=report["width"])
+    finally:
+        if len(meshes) > 1:
+            bpy.data.objects.remove(preview, do_unlink=True)
+    return report
+
+
 ACTION_DISPATCH = {
     "prepare_seams_and_unwrap": lambda p, ctx: action_prepare_seams_and_unwrap(p, ctx["uv_layout_dir"]),
+    "unwrap_xatlas": lambda p, ctx: action_unwrap_xatlas(p, ctx["uv_layout_dir"]),
     "bake_pbr_maps": lambda p, ctx: action_bake_pbr_maps(p, ctx["reference_glb"], ctx["textures_dir"]),
 }
 

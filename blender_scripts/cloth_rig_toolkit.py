@@ -25,6 +25,7 @@ from cloth_rig_inspector import (  # noqa: E402
 )
 from topology_inspector import load_scene_file  # noqa: E402
 from blender_runtime import remove_export_junk
+from harmonic_solver import solve_scalar_harmonic as _solve_scalar_harmonic
 
 
 def _parse_args():
@@ -350,37 +351,99 @@ def _outward_clearance_wrap(
     return total_pushed
 
 
+def _quad_chord_cuts(seeds, vertex_budget):
+    """Close each cut through opposite quad edges before admitting the full strip."""
+    visited = set()
+    selected = set()
+    remaining = vertex_budget
+    for seed in seeds:
+        if seed in visited:
+            continue
+        strip = {seed}
+        visited.add(seed)
+        queue = [seed]
+        affected = set()
+        for edge in queue:
+            for face in edge.link_faces:
+                affected.add(face)
+                if len(face.verts) == 4:
+                    sides = face.edges[:]
+                    opposite = sides[(sides.index(edge) + 2) % 4]
+                    if opposite not in visited:
+                        strip.add(opposite)
+                        visited.add(opposite)
+                        queue.append(opposite)
+
+        extra = len(strip)
+        for face in affected:
+            sides = face.edges
+            if len(sides) > 4 and not any(edge in selected for edge in sides):
+                extra += 1  # Reserve the center if the mixed face needs a poke.
+            elif len(sides) == 4 and all(edge in selected or edge in strip for edge in sides):
+                extra += 1  # Two crossing cuts require one center vertex.
+        if extra <= remaining:
+            selected.update(strip)
+            remaining -= extra
+    return selected
+
+
 def _subdivide_post_wrap_chords(skin_objs, mesh_obj, max_edge_len: float = 0.028, near_skin_m: float = 0.11, max_passes: int = 3) -> set[int]:
-    """Subdivide long bridging edges near skin with quad poke cleanup and return indices of newly created vertices."""
+    """Split near-skin chords in conforming quad strips and return new vertex indices."""
     mw = mesh_obj.matrix_world
     deps = bpy.context.evaluated_depsgraph_get()
-    bvhs = [BVHTree.FromObject(o, deps) for o in skin_objs]
-    n_before = len(mesh_obj.data.vertices)
+    bvhs = []
+    for obj in skin_objs:
+        evaluated = obj.evaluated_get(deps)
+        matrix = evaluated.matrix_world
+        if matrix.is_identity:
+            bvhs.append(BVHTree.FromObject(obj, deps))
+        else:
+            mesh = evaluated.to_mesh()
+            try:
+                points = [matrix @ vert.co for vert in mesh.vertices]
+                bvhs.append(BVHTree.FromPolygons(points, [poly.vertices[:] for poly in mesh.polygons]))
+            finally:
+                evaluated.to_mesh_clear()
     bm = bmesh.new()
-    bm.from_mesh(mesh_obj.data)
-    for _ in range(max_passes):
-        if len(bm.verts) > 65000:
-            break
-        bm.edges.ensure_lookup_table()
-        bm.faces.ensure_lookup_table()
-        long_edges = []
-        for e in bm.edges:
-            pa, pb = mw @ e.verts[0].co, mw @ e.verts[1].co
-            if (pa - pb).length > max_edge_len and any(
-                any(bvh.find_nearest(pa.lerp(pb, t), near_skin_m)[0] is not None for bvh in bvhs)
-                for t in (0.15, 0.35, 0.5, 0.65, 0.85)
-            ):
-                long_edges.append(e)
-        if not long_edges:
-            break
-        bmesh.ops.subdivide_edges(bm, edges=long_edges, cuts=1, use_grid_fill=True, use_single_edge=True)
-        ngons = [f for f in bm.faces if len(f.verts) > 4]
-        if ngons:
-            bmesh.ops.poke(bm, faces=ngons)
-    bm.to_mesh(mesh_obj.data)
-    mesh_obj.data.update()
-    bm.free()
-    return set(range(n_before, len(mesh_obj.data.vertices)))
+    try:
+        bm.from_mesh(mesh_obj.data)
+        n_before = len(bm.verts)
+        for _ in range(max_passes):
+            budget = 65000 - len(bm.verts)
+            if budget <= 0:
+                break
+            bm.edges.index_update()
+            world = {vert: mw @ vert.co for vert in bm.verts}
+            long_edges = []
+            for edge in bm.edges:
+                pa, pb = (world[vert] for vert in edge.verts)
+                length = (pa - pb).length
+                if length > max_edge_len and any(
+                    any(bvh.find_nearest(pa.lerp(pb, t), near_skin_m)[0] is not None for bvh in bvhs)
+                    for t in (0.15, 0.35, 0.5, 0.65, 0.85)
+                ):
+                    long_edges.append((-length, edge.index, edge))
+            cuts = _quad_chord_cuts((edge for _, _, edge in sorted(long_edges)), budget)
+            if not cuts:
+                break
+            original_ngons = {face for face in bm.faces if len(face.verts) > 4}
+            affected = {face for edge in cuts for face in edge.link_faces}
+            untouched_ngons = original_ngons - affected
+            bmesh.ops.subdivide_edges(
+                bm, edges=sorted(cuts, key=lambda edge: edge.index), cuts=1,
+                use_grid_fill=True, use_single_edge=True,
+            )
+            ngons = [face for face in bm.faces if len(face.verts) > 4 and face not in untouched_ngons]
+            if ngons:
+                bmesh.ops.poke(bm, faces=ngons)
+
+        # Subdivision appends vertices. Return indices in the committed Mesh order.
+        if len(bm.verts) > n_before:
+            bm.to_mesh(mesh_obj.data)
+            mesh_obj.data.update()
+        return set(range(n_before, len(mesh_obj.data.vertices)))
+    finally:
+        bm.free()
 
 
 def _pop_subdivided_verts(
@@ -780,26 +843,6 @@ def _relax_high_gradient_edges(mesh_obj, allowed_verts: set[int], nbrs: dict[int
     for vi in modified_verts:
         _normalize_vertex_weights(mesh_obj, vi, w_cache[vi])
     return len(modified_verts)
-
-
-def _solve_scalar_harmonic(edge_w: dict[int, list[tuple[int, float]]], welded_groups: list[list[int]], pin_dict: dict[int, float], init_vals: list[float], passes: int = 160) -> list[float]:
-    """Solve inverse-edge-length weighted Laplace harmonic field with welded seam synchronization."""
-    val = [pin_dict.get(i, init_vals[i]) for i in range(len(init_vals))]
-    for _ in range(passes):
-        for vi in range(len(val)):
-            if vi in pin_dict:
-                continue
-            ns = edge_w.get(vi)
-            if ns:
-                val[vi] = sum(wt * val[ni] for ni, wt in ns) / sum(wt for _, wt in ns)
-        for vs in welded_groups:
-            fvs = [v for v in vs if v not in pin_dict]
-            if fvs:
-                pvs = [pin_dict[v] for v in vs if v in pin_dict]
-                vmean = (sum(pvs) / len(pvs)) if pvs else (sum(val[v] for v in vs) / len(vs))
-                for v in fvs:
-                    val[v] = vmean
-    return val
 
 
 def _relax_scalar_lipschitz(
