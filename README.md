@@ -1,4 +1,11 @@
-# Hello 3DNeko (`hello-3dneko`) · 最近更新：2026-11-28 15:52 (UTC+8)
+# Hello 3DNeko (`hello-3dneko`) · 最近更新：2026-12-05 11:55 (UTC+8)
+
+> **2026-12-05 更新亮点**：
+> - **新增 Hello 3DNeko Studio 轻量化本地图形工作台（`python run_pipeline.py studio --open`）**：零第三方 Web 依赖，严守跨进程隔离，面向**任意 3D 资产**提供通用 `S1 / S2 / S3` 阶段推进、无头 Blender 实拍与拓扑统计、交互式 3D 视口与视觉打点圈注工单（Pin-to-Agent）。
+> - **首次启动 AI Agent 接管门禁 + `Hello Neko` 开场动效**：首次启动需完成「无头 Blender 探针 + Agent/MCP 握手」双检通过才解锁进入；页面内置 AI Agent 部署接管指令，支持直接截图发给你的 Agent 完成部署。
+> - **BYOA 自由选择 / 自定义 Agent + 本机模型自动探针 + 5 档思考强度**：自动探测本机 `Codex CLI` / `Claude Code CLI` / `Gemini CLI` 与内置 MCP JSON-RPC 2.0（`POST /mcp` 与 `run_pipeline.py studio-mcp`），支持自定义 Agent、实机发「你好」握手延迟测试、只读探针本机模型目录 + 2026 最新官方模型瓷砖选择、`自动 / 低 / 中 / 高 / 极高` 思考强度透传及全站 **中 / EN 双语切换**。
+> - **合并社区 PR #2 & PR #3**（感谢 `@sanda-tt`）：明确快速开始中的终端环境变量配置与路径校验命令，并显著优化 `topology_inspector` 采样内存峰值与 `gap_coverage_validator` 高价顶点壳遍历性能。
+> - **同步 v2.2+ 底层扩展**：包含可选 `xatlas` 共享图集、`enclosed_interior_cull` 封闭内面剔除、可选 Rust 热循环加速库 `hotloop_kernels.rs` 与 `hair_shell_extract` 发束壳提取升级。
 
 **确定性 3D 质检自愈闭环引擎 + 供外部多模态 Agent（Antigravity / Codex / Claude Code）编排的跨品类 3D 角色、服装、头发与硬表面几何开源工具链**。通过跨进程无头 Blender 调度与可选 MIT/GPL 隔离外核，将 **逐件全息体检与能力探测 (`triage`)**、**多件配额分摊与闭环自动重拓扑 (`retopo`)**、**共享图集自主 UV 与 PBR/AO 烘焙 (`uv-bake` / `pack-glb`)**、**多视角高清贴图安全反投 (`uv-hd-retex`)**、**二次元头发工艺与控制点四边面重构 (`hair-craft` / `hair-rebuild`)**、**确定性几何平面/多平面关系/特征保护去噪与独立 QA 回滚 (`gre` P0–P5)**、**服装拟合与谐波权重修复 (`cloth-rig`)**、**视觉标红预览智能删面 (`visual-cull` / `surgeon`)** 与 **标签化跨任务经验回读 (`knowledge_recall`)** 串联为可审计、可回滚、可复现的工程底座。
 
@@ -105,6 +112,12 @@
 
    # ⑫ 汇总 7 项统一实验指标并生成本地记分卡
    python run_pipeline.py experiments
+
+   # ⑬ 启动轻量化本地图形工作台（无头 Blender 实拍 + 链接任意 Agent 推进任务 + 中英双语）
+   python run_pipeline.py studio --open
+
+   # ⑭ 可选：以 Stdio MCP Server 桥接运行中的 Studio（供外部 MCP Agent 双向读写视觉工单）
+   python run_pipeline.py studio-mcp --studio-url http://127.0.0.1:8765
    ```
 4. **请你的 Agent 接着读完仓内规范文件后再干活**
    - 项目协作规则：[AGENTS.md](AGENTS.md)
@@ -158,6 +171,7 @@
 
 | 模块 / 能力 | CLI 命令 | 当前开源与验证状态 |
 | :--- | :--- | :--- |
+| **Hello 3DNeko Studio 本地图形工作台与 MCP Hub** | `studio` / `studio-mcp` | **已开源 · 已实机验证**（零第三方 Web 依赖；含首次启动 AI Agent 接管门禁、无头 Blender 实拍、通用 `S1/S2/S3` 视觉圈注工单、BYOA 自由选/增 Agent、本机模型探针 + 5 档思考强度、实时握手延迟与全站中英文切换） |
 | **项目初始化、密钥熔断守护、逐件体检与 UV 审计** | `init` / `status` / `triage` / `inspect-uv` | **已开源 · 已实机验证**（含 `guards.py` 熔断锁、`asset_triage.py` 逐件体征与 `available_backends` 实时探测） |
 | **闭环重拓扑、多件配额分摊与防丢壳/间隙门禁** | `python run_pipeline.py retopo` | **已开源 · 已实机验证**（短路径沙盒 + 预焊接交换契约 + 小件保形兜底 + `gap_coverage_validator.py` 逐壳局部覆盖/分离间隙射线门禁；可选对接 MIT `AutoRemesher` 与 GPL 隔离 `PyMeshLab` Worker） |
 | **自主 UV 展开、共享图集烘焙与 GLB 零切线修补** | `uv-bake` / `pack-glb` | **已开源 · 已实机验证**（Smart/Hybrid/Conformal 切缝、多件共享图集按通道烘焙、四项拆分法线诊断 `normal_bake_diagnostics.py`、`OPTIX->CUDA->HIP->ONEAPI->CPU` 自动回退与 `pack-glb` 二进制零切线修复） |

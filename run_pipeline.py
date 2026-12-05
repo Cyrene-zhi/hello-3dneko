@@ -24,6 +24,8 @@ from pipeline.topology_agent_loop import RetopoCriteria, run_closed_loop_retopo
 from pipeline.uv_bake_agent_loop import UVBakeCriteria, run_closed_loop_uv_bake
 from pipeline.uv_backends import DEFAULT_TEXELS_PER_UNIT, XAtlasProfile
 from pipeline.cloth_rig_agent_loop import ClothRigCriteria, run_closed_loop_cloth_rig
+from pipeline.studio_mcp import run_stdio_mcp
+from pipeline.studio_server import run_studio_server
 from pipeline.uv_hd_retex import add_parser as add_uv_hd_retex_parser
 
 
@@ -619,6 +621,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_hr.add_argument("--no-render", action="store_true")
     p_hr.add_argument("--dry-run", action="store_true")
     p_hr.set_defaults(func=cmd_hair_rebuild)
+
+    p_st = sub.add_parser("studio", help="Launch lightweight local Hello 3DNeko Studio web UI & MCP hub")
+    p_st.add_argument("--host", default="127.0.0.1")
+    p_st.add_argument("--port", type=int, default=8765)
+    p_st.add_argument("--workspace", default="", help="Optional local workspace directory for Studio state & renders")
+    p_st.add_argument("--blender", default=DEFAULT_BLENDER_EXE, help="Optional Blender executable path")
+    p_st.add_argument("--open", action="store_true", help="Open Studio in default browser on startup")
+    p_st.set_defaults(
+        func=lambda a: run_studio_server(
+            host=a.host,
+            port=a.port,
+            workspace_dir=Path(a.workspace) if a.workspace else None,
+            blender_exe=a.blender,
+            open_browser=a.open,
+        )
+    )
+
+    p_sm = sub.add_parser("studio-mcp", help="Run Stdio MCP server bridge connected to a running Studio instance")
+    p_sm.add_argument("--studio-url", default="http://127.0.0.1:8765")
+    p_sm.set_defaults(func=lambda a: run_stdio_mcp(studio_url=a.studio_url))
 
     return parser
 
