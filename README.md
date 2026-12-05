@@ -39,7 +39,7 @@
 
      PowerShell（Windows）：
      ```powershell
-     $env:HELLO_3DNEKO_BLENDER_EXE = 'C:\path\to\blender.exe'
+     $env:HELLO_3DNEKO_BLENDER_EXE = '<path-to-blender>\blender.exe'
      ```
 
      Bash（Linux / macOS）：
