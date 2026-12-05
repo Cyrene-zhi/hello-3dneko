@@ -1,6 +1,12 @@
-# Hello 3DNeko (`hello-3dneko`) · 最近更新：2026-12-05 11:55 (UTC+8)
+# Hello 3DNeko (`hello-3dneko`) · 最近更新：2026-12-05 15:25 (UTC+8)
+
+> **公益开源项目 · 招募社区公益开发者 (Non-Profit Public-Interest Open Source)**  
+> Hello 3DNeko 是一个面向独立创作者、学生与 3D 爱好者的**非营利公益开源项目**，完全免费、离线可用、零平台锁定。  
+> 我们已将当前研发劳动拆分为 **10 个边界清晰、1 PR 可独立交付**的公益认领任务——欢迎前端、Python、MCP/Agent、跨平台测试及 Blender 几何算法方向的同好一起共建！  
+> 👉 **[贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)** ｜ **[公益开发者可认领 PR 任务清单 (COMMUNITY_TASKS.md)](COMMUNITY_TASKS.md)** ｜ **[示范 PR #4（布料穿透重拟合）](https://github.com/caishi490-pixel/hello-3dneko/pull/4)**
 
 > **2026-12-05 更新亮点**：
+> - **公益开源共建启动**：新增 [CONTRIBUTING.md](CONTRIBUTING.md)、[COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)（10 个单 PR 可认领公益任务）与 GitHub PR/Issue 模板，并提交示范 **PR #4**（`cloth-rig` 静态穿透门禁、分阶段弦边预算与 `rest_clearance_refit` 策略）。
 > - **新增 Hello 3DNeko Studio 轻量化本地图形工作台（`python run_pipeline.py studio --open`）**：零第三方 Web 依赖，严守跨进程隔离，面向**任意 3D 资产**提供通用 `S1 / S2 / S3` 阶段推进、无头 Blender 实拍与拓扑统计、交互式 3D 视口与视觉打点圈注工单（Pin-to-Agent）。
 > - **首次启动 AI Agent 接管门禁 + `Hello Neko` 开场动效**：首次启动需完成「无头 Blender 探针 + Agent/MCP 握手」双检通过才解锁进入；页面内置 AI Agent 部署接管指令，支持直接截图发给你的 Agent 完成部署。
 > - **BYOA 自由选择 / 自定义 Agent + 本机模型自动探针 + 5 档思考强度**：自动探测本机 `Codex CLI` / `Claude Code CLI` / `Gemini CLI` 与内置 MCP JSON-RPC 2.0（`POST /mcp` 与 `run_pipeline.py studio-mcp`），支持自定义 Agent、实机发「你好」握手延迟测试、只读探针本机模型目录 + 2026 最新官方模型瓷砖选择、`自动 / 低 / 中 / 高 / 极高` 思考强度透传及全站 **中 / EN 双语切换**。
