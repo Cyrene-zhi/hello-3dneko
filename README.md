@@ -34,9 +34,23 @@
 1. **检查环境并安装底座（需 Python `>= 3.10` 与本地 Blender `4.x` / `5.x`）**
    ```powershell
    pip install -e .
-   cp .env.example .env
    ```
-   - 如本机 Blender 不在系统默认 `PATH` 下，请在 `.env` 中配置 `HELLO_3DNEKO_BLENDER_EXE=<你的 blender.exe 路径>`（主协调器与 Blender 子进程严格隔离，不会自动联网乱改本机软件）。
+   - 若 Blender 不在 `PATH` 且未被自动发现（例如 Steam 安装），请在运行 CLI 的同一终端中设置 Blender 可执行文件的路径。`.env.example` 只是变量清单，CLI 不会自动加载 `.env`。
+
+     PowerShell（Windows）：
+     ```powershell
+     $env:HELLO_3DNEKO_BLENDER_EXE = 'C:\path\to\blender.exe'
+     ```
+
+     Bash（Linux / macOS）：
+     ```bash
+     export HELLO_3DNEKO_BLENDER_EXE='/path/to/blender'
+     ```
+
+     在仓库根目录可用下列命令验证 CLI 解析到的路径（不会启动 Blender）：
+     ```shell
+     python -c "from pipeline.config import DEFAULT_BLENDER_EXE, require_blender; print(require_blender(DEFAULT_BLENDER_EXE))"
+     ```
 2. **确认离线单测通过（零付费 API 调用）**
    ```powershell
    python -m unittest discover -s tests -p "test_*.py" -v
