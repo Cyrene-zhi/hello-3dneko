@@ -5,6 +5,7 @@ import json
 import math
 import sys
 from collections import Counter, deque
+from itertools import chain, islice
 from pathlib import Path
 
 import bmesh
@@ -92,12 +93,16 @@ def _gather_world_bmesh(mesh_objs):
 def _sample_surface_points(bm, target_count=6000):
     if len(bm.faces) == 0:
         return []
-    pts = [v.co.copy() for v in bm.verts]
-    pts.extend(f.calc_center_median() for f in bm.faces)
-    if len(pts) <= target_count:
-        return pts
-    step = max(1, len(pts) // target_count)
-    return pts[::step][:target_count]
+    # Keep the legacy vertex-then-face stride and order, without materializing
+    # coordinates for the discarded elements.
+    vertex_count = len(bm.verts)
+    total = vertex_count + len(bm.faces)
+    step = max(1, total // target_count)
+    items = islice(chain(bm.verts, bm.faces), 0, min(total, step * target_count), step)
+    return [
+        item.co.copy() if i * step < vertex_count else item.calc_center_median()
+        for i, item in enumerate(items)
+    ]
 
 
 def compute_symmetric_fidelity(cand_meshes, ref_meshes, sample_count=6000):

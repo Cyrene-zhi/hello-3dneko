@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "blender_scripts"))
 from blender_runtime import configure_cycles, remove_export_junk
 from gap_coverage_validator import check_shell_contract, sample_shells
 from normal_bake_diagnostics import diagnose_normal_bake, trace_normal_probes
-from topology_inspector import compute_symmetric_fidelity, inspect_mesh_object, load_scene_file
+from topology_inspector import _sample_surface_points, compute_symmetric_fidelity, inspect_mesh_object, load_scene_file
 from uv_bake_toolkit import action_bake_pbr_maps
 from uv_bake_validator import _load_image_pixels, evaluate_uv_and_bake
 from topology_toolkit import _autoremesh_part, _set_active_object, action_autoremesher_retopo
@@ -46,6 +46,31 @@ def boxes(name, bounds, omitted_face=None):
         faces.extend(tuple(offset + i for i in face) for j, face in enumerate(sides)
                      if omitted_face is None or j != omitted_face[index])
     return mesh(name, vertices, faces)
+
+
+def bounded_fidelity_samples(root):
+    from types import SimpleNamespace
+
+    class Point:
+        def __init__(self, index):
+            self.index = index
+
+        def copy(self):
+            visited.append(self.index)
+            return self.index
+
+        calc_center_median = copy
+
+    for nverts, nfaces, cap in ((12, 8, 7), (12, 8, 3), (12, 8, 25), (5, 0, 3)):
+        visited = []
+        bm = SimpleNamespace(
+            verts=[SimpleNamespace(co=Point(i)) for i in range(nverts)],
+            faces=[Point(i) for i in range(nverts, nverts + nfaces)],
+        )
+        total = nverts + nfaces
+        expected = list(range(0, total, max(1, total // cap)))[:cap] if nfaces else []
+        assert _sample_surface_points(bm, cap) == expected
+        assert visited == expected, "Only retained points should be materialized"
 
 
 def geometry(root):
