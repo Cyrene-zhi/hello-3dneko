@@ -26,6 +26,7 @@ from pipeline.uv_backends import DEFAULT_TEXELS_PER_UNIT, XAtlasProfile
 from pipeline.cloth_rig_agent_loop import ClothRigCriteria, run_closed_loop_cloth_rig
 from pipeline.studio_mcp import run_stdio_mcp
 from pipeline.studio_server import run_studio_server
+from pipeline.vrm_spring_bone import inject_vrm_spring_bones, inspect_vrm_spring_bones
 from pipeline.uv_hd_retex import add_parser as add_uv_hd_retex_parser
 
 
@@ -641,6 +642,38 @@ def build_parser() -> argparse.ArgumentParser:
     p_sm = sub.add_parser("studio-mcp", help="Run Stdio MCP server bridge connected to a running Studio instance")
     p_sm.add_argument("--studio-url", default="http://127.0.0.1:8765")
     p_sm.set_defaults(func=lambda a: run_stdio_mcp(studio_url=a.studio_url))
+
+    p_sb = sub.add_parser(
+        "pack-spring-bone",
+        help="Inject or inspect VRMC_springBone 1.0 physics chains & colliders in a GLB 2.0 asset (pure Python, no Blender required)",
+    )
+    p_sb.add_argument("--input", required=True, help="Input .glb file")
+    p_sb.add_argument("--spec", default="", help="JSON SpringBone spec file (required unless --inspect-only)")
+    p_sb.add_argument("--out", default="", help="Optional output .glb path (defaults to in-place update)")
+    p_sb.add_argument("--report", default="", help="Optional JSON report output path")
+    p_sb.add_argument("--inspect-only", action="store_true", help="Read and inspect existing VRMC_springBone metadata without modifying the GLB")
+    p_sb.add_argument("--skip-tangent-repair", action="store_true", help="Skip zero-tangent validation/repair after injection")
+
+    def _cmd_pack_spring_bone(a: argparse.Namespace) -> int:
+        if a.inspect_only:
+            res = inspect_vrm_spring_bones(a.input)
+        else:
+            if not a.spec:
+                raise SystemExit("--spec is required unless --inspect-only is set")
+            res = inject_vrm_spring_bones(
+                a.input,
+                a.spec,
+                out_path=Path(a.out) if a.out else None,
+                repair_tangents=not a.skip_tangent_repair,
+            )
+        if a.report:
+            rp = Path(a.report)
+            rp.parent.mkdir(parents=True, exist_ok=True)
+            rp.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    p_sb.set_defaults(func=_cmd_pack_spring_bone)
 
     return parser
 
