@@ -31,6 +31,8 @@ def _parse_args():
     p.add_argument("--criteria-json", required=True)
     p.add_argument("--renders-dir", required=True)
     p.add_argument("--out-json", required=True)
+    p.add_argument("--render-res", type=int, default=640)
+    p.add_argument("--render-details", action="store_true")
     return p.parse_args(argv)
 
 
@@ -279,6 +281,7 @@ def _measure_pose_deformation(arm_obj, skin_obj, garment_obj, skel_map, monitore
 
         clip_cnt = 0
         max_pen_mm = 0.0
+        worst_penetration = None
         zone_clips = Counter()
         for vi, zone in monitored_verts:
             pw = mw_s @ me_s.vertices[vi].co
@@ -295,13 +298,16 @@ def _measure_pose_deformation(arm_obj, skin_obj, garment_obj, skel_map, monitore
             if inner_hits and not outer_hits:
                 clip_cnt += 1
                 pen = (d_body - inner_hits[-1]) * 1000.0
-                max_pen_mm = max(max_pen_mm, pen)
+                if pen > max_pen_mm:
+                    max_pen_mm = pen
+                    worst_penetration = {"body_vertex": vi, "zone": zone, "world_position": list(pw)}
                 zone_clips[zone] += 1
 
         # Edge compression & overstretch ratios relative to Rest Pose
         collapsed = 0
         overstretched = 0
         max_single_stretch = 1.0
+        worst_edge = None
         total_ratio_dev = 0.0
         n_edges = max(1, len(me_g.edges))
         pend_max_stretch = 1.0
@@ -313,8 +319,12 @@ def _measure_pose_deformation(arm_obj, skin_obj, garment_obj, skel_map, monitore
             p1 = mw_g @ me_g.vertices[e.vertices[1]].co
             ratio = (p0 - p1).length / l0
             total_ratio_dev += abs(ratio - 1.0)
-            if l0 >= 0.002:
-                max_single_stretch = max(max_single_stretch, ratio)
+            if l0 >= 0.002 and ratio > max_single_stretch:
+                max_single_stretch = ratio
+                worst_edge = {
+                    "vertices": list(e.vertices), "rest_length_mm": 1000 * l0,
+                    "world_position": list((p0 + p1) * 0.5),
+                }
             if ratio < 0.42:
                 collapsed += 1
             elif ratio > 1.85:
@@ -327,10 +337,12 @@ def _measure_pose_deformation(arm_obj, skin_obj, garment_obj, skel_map, monitore
             "clipping_verts_count": clip_cnt,
             "clipping_body_verts_pct": round(100.0 * clip_cnt / max(1, len(monitored_verts)), 3),
             "max_penetration_mm": round(max_pen_mm, 2),
+            "worst_penetration": worst_penetration,
             "zone_clips": dict(zone_clips),
             "collapsed_edges_pct": round(100.0 * collapsed / n_edges, 3),
             "overstretched_edges_pct": round(100.0 * overstretched / n_edges, 3),
             "max_single_edge_stretch_ratio": round(max_single_stretch, 3),
+            "worst_edge": worst_edge,
             "mean_edge_strain_pct": round(100.0 * total_ratio_dev / n_edges, 3),
             "pendulum_max_stretch_ratio": round(pend_max_stretch, 3),
         }
@@ -406,7 +418,7 @@ def _audit_weight_crosstalk(arm_obj, garment_obj, skel_map):
     }
 
 
-def _render_pose_suite(arm_obj, body_objs, garment_obj, skel_map, renders_dir: Path):
+def _render_pose_suite(arm_obj, body_objs, garment_obj, skel_map, renders_dir: Path, *, res=640, details=()):
     renders_dir.mkdir(parents=True, exist_ok=True)
     sc = bpy.context.scene
     w = bpy.data.worlds.new("ClothQCWorld")
@@ -438,8 +450,8 @@ def _render_pose_suite(arm_obj, body_objs, garment_obj, skel_map, renders_dir: P
     configure_cycles(sc)
     sc.cycles.samples = 24
     sc.cycles.use_denoising = True
-    sc.render.resolution_x = 640
-    sc.render.resolution_y = 640
+    sc.render.resolution_x = res
+    sc.render.resolution_y = res
     sc.view_settings.view_transform = "Standard"
     sc.view_settings.exposure = -0.5
 
@@ -463,6 +475,11 @@ def _render_pose_suite(arm_obj, body_objs, garment_obj, skel_map, renders_dir: P
         pose_key = "rest" if pname == "rest_34" else pname
         _apply_stress_pose(arm_obj, skel_map, pose_key)
         out_paths[pname] = snap(cam_pos, tgt_pos, renders_dir / f"pose_{pname}.png")
+    for key, pose, point in details:
+        _apply_stress_pose(arm_obj, skel_map, pose)
+        target = Vector(point)
+        camera = target + Vector((-0.31, -0.52, 0.10))
+        out_paths[key] = snap(camera, target, renders_dir / f"{key}.png")
 
     _reset_pose(arm_obj)
     return out_paths
@@ -474,6 +491,7 @@ def evaluate_cloth_rig(metrics, criteria):
 
     max_clip_pct = max(p["clipping_body_verts_pct"] for p in pose_metrics.values())
     rest_clip_pct = pose_metrics["rest"]["clipping_body_verts_pct"]
+    rest_pen_mm = pose_metrics["rest"]["max_penetration_mm"]
     max_pen_mm = max(p["max_penetration_mm"] for p in pose_metrics.values())
     max_collapse = max(p["collapsed_edges_pct"] for p in pose_metrics.values())
     max_overstretch = max(p["overstretched_edges_pct"] for p in pose_metrics.values())
@@ -486,6 +504,10 @@ def evaluate_cloth_rig(metrics, criteria):
     if rest_clip_pct > criteria.get("max_rest_clipping_pct", 1.5):
         blocking.append(f"rest_clipping {rest_clip_pct}% > {criteria.get('max_rest_clipping_pct', 1.5)}%")
         failure_classes.append("body_clipping")
+    rest_limit = criteria.get("max_rest_penetration_mm", 2.0)
+    if rest_pen_mm > rest_limit:
+        blocking.append(f"rest_penetration {rest_pen_mm}mm > {rest_limit}mm")
+        failure_classes.append("rest_penetration")
     if max_clip_pct > criteria.get("max_pose_clipping_pct", 3.5):
         blocking.append(f"pose_clipping {max_clip_pct}% > {criteria.get('max_pose_clipping_pct', 3.5)}%")
         failure_classes.append("pose_body_clipping")
@@ -532,6 +554,7 @@ def evaluate_cloth_rig(metrics, criteria):
         "failure_classes": list(dict.fromkeys(failure_classes)),
         "summary": {
             "rest_clipping_pct": rest_clip_pct,
+            "rest_penetration_mm": rest_pen_mm,
             "worst_pose_clipping_pct": max_clip_pct,
             "worst_penetration_mm": max_pen_mm,
             "worst_collapsed_edges_pct": max_collapse,
@@ -547,7 +570,11 @@ def main():
     criteria = json.loads(Path(args.criteria_json).read_text(encoding="utf-8-sig"))
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    load_scene_file(Path(args.candidate_blend))
+    asset = Path(args.candidate_blend)
+    if asset.suffix.lower() in {".glb", ".gltf"} and "disable_bone_shape" in bpy.ops.import_scene.gltf.get_rna_type().properties:
+        bpy.ops.import_scene.gltf(filepath=str(asset), disable_bone_shape=True)
+    else:
+        load_scene_file(asset)
     junk = sorted(obj.name for obj in junk_objects(bpy.context.scene.objects))
     arm_obj = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
     meshes = strip_bone_shape_junk([o for o in bpy.data.objects if o.type == "MESH"])
@@ -591,7 +618,17 @@ def main():
     _reset_pose(arm_obj)
 
     weight_audit = _audit_weight_crosstalk(arm_obj, garment_obj, skel_map)
-    renders = _render_pose_suite(arm_obj, body_objs, garment_obj, skel_map, Path(args.renders_dir))
+    details = []
+    if args.render_details:
+        for key, metric, point in (
+            ("detail_penetration", "max_penetration_mm", "worst_penetration"),
+            ("detail_stretch", "max_single_edge_stretch_ratio", "worst_edge"),
+        ):
+            pose, entry = max(pose_metrics.items(), key=lambda row: row[1][metric])
+            if entry[point] is not None:
+                details.append((key, pose, entry[point]["world_position"]))
+    renders = _render_pose_suite(arm_obj, body_objs, garment_obj, skel_map, Path(args.renders_dir),
+                                 res=args.render_res, details=details)
 
     full_metrics = {
         "poses": pose_metrics,
