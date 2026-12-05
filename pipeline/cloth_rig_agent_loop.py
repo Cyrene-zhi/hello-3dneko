@@ -29,6 +29,7 @@ CLOTH_STRATEGY_ROUTES: dict[str, str] = {
     "inflated_proxy_capsule_transfer": "proxy_hull_skirt_route",
     "wide_margin_wrap_nearest_smooth": "relaxed_margin_nearest_route",
     "double_wrap_high_clearance_proxy": "cage_boost_high_clearance_route",
+    "rest_clearance_refit": "rest_clearance_route",
 }
 
 
@@ -37,6 +38,7 @@ class ClothRigCriteria:
     max_rest_clipping_pct: float = 1.5
     max_pose_clipping_pct: float = 3.5
     max_penetration_mm: float = 14.0
+    max_rest_penetration_mm: float = 2.0
     max_collapsed_edges_pct: float = 2.0
     max_overstretched_edges_pct: float = 3.5
     max_single_edge_stretch_ratio: float = 3.4
@@ -57,7 +59,7 @@ def agent_decide_cloth_rig_plan(
     *,
     banned_routes: set[str] | None = None,
     knowledge_dir: Path | None = None,
-) -> tuple[str, list[dict[str, Any]], str]:
+) -> tuple[str, list[dict[str, Any]], str] | None:
     """Select next body-garment fitting + weight-transfer + anomaly-repair strategy based on prior failures."""
     last_classes: set[str] = set()
     if attempt_history:
@@ -226,6 +228,19 @@ def agent_decide_cloth_rig_plan(
         ),
     ]
 
+    if {"rest_penetration", "body_clipping"} & last_classes:
+        sid = "rest_clearance_refit"
+        if sid in banned_strategies:
+            return None
+        previous = attempt_history[-1]
+        previous_actions = previous.get("actions") or next(
+            (actions for name, actions, _ in candidates if name == previous["strategy_id"]), candidates[0][1],
+        )
+        fit, *downstream = previous_actions
+        refit = {**fit, "params": {**fit["params"], "clearance_margin_m": max(0.021, fit["params"]["clearance_margin_m"]),
+                                   "wrap_smooth_passes": 2}}
+        return sid, [refit, *downstream], "Resolve rest clearance before changing the weight transfer."
+
     if knowledge_dir is not None and not attempt_history:
         priors = load_strategy_priors(knowledge_dir, "cloth_rig", asset_tags={garment_type})
         candidates = apply_priors_to_candidates(candidates, priors)
@@ -242,7 +257,7 @@ def agent_decide_cloth_rig_plan(
     for sid, actions, rationale in candidates:
         if sid not in banned_strategies:
             return sid, actions, rationale
-    return candidates[-1]
+    return None
 
 
 def run_closed_loop_cloth_rig(
@@ -310,9 +325,10 @@ def run_closed_loop_cloth_rig(
     banned_routes: set[str] = set()
     route_fail_counts: dict[str, int] = {}
     delivered: dict[str, Any] | None = None
+    exhausted_strategies = False
 
     for it in range(1, max_iterations + 1):
-        sid, actions, rationale = agent_decide_cloth_rig_plan(
+        plan = agent_decide_cloth_rig_plan(
             inspection,
             attempt_history,
             banned_strategies,
@@ -320,6 +336,10 @@ def run_closed_loop_cloth_rig(
             banned_routes=banned_routes,
             knowledge_dir=kdir,
         )
+        if plan is None:
+            exhausted_strategies = True
+            break
+        sid, actions, rationale = plan
         route_family = get_cloth_strategy_route(sid)
         it_dir = work_dir / "attempts" / f"iter_{it:02d}_{sid}"
         it_dir.mkdir(parents=True, exist_ok=True)
@@ -392,6 +412,7 @@ def run_closed_loop_cloth_rig(
             "strategy_id": sid,
             "route_family": route_family,
             "rationale": rationale,
+            "actions": actions,
             "passed": bool(ev["passed"]),
             "score": float(ev["score"]),
             "summary": ev["summary"],
@@ -452,7 +473,7 @@ def run_closed_loop_cloth_rig(
     passed = delivered is not None
     final_score = delivered["final_score"] if delivered else max((a["score"] for a in attempt_history), default=0.0)
     win_sid = delivered["winning_strategy_id"] if delivered else ""
-    fail_reasons = [] if passed else attempt_history[-1]["error_analysis"].get("blocking_failures", [])
+    fail_reasons = [] if passed or not attempt_history else attempt_history[-1]["error_analysis"].get("blocking_failures", [])
 
     record_experiment(
         kdir,
@@ -489,7 +510,7 @@ def run_closed_loop_cloth_rig(
         )
 
     final_report = {
-        "status": "delivered" if passed else "failed_budget_exhausted",
+        "status": "delivered" if passed else ("failed_strategies_exhausted" if exhausted_strategies else "failed_budget_exhausted"),
         "elapsed_seconds": elapsed,
         "iterations_used": len(attempt_history),
         "attempts": attempt_history,

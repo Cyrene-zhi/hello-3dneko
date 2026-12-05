@@ -387,7 +387,9 @@ def _quad_chord_cuts(seeds, vertex_budget):
     return selected
 
 
-def _subdivide_post_wrap_chords(skin_objs, mesh_obj, max_edge_len: float = 0.028, near_skin_m: float = 0.11, max_passes: int = 3) -> set[int]:
+def _subdivide_post_wrap_chords(skin_objs, mesh_obj, max_edge_len: float = 0.028, near_skin_m: float = 0.11,
+                               max_passes: int = 3, *, stage_budget: int | None = None,
+                               max_signed_clearance: float = math.inf) -> set[int]:
     """Split near-skin chords in conforming quad strips and return new vertex indices."""
     mw = mesh_obj.matrix_world
     deps = bpy.context.evaluated_depsgraph_get()
@@ -410,6 +412,8 @@ def _subdivide_post_wrap_chords(skin_objs, mesh_obj, max_edge_len: float = 0.028
         n_before = len(bm.verts)
         for _ in range(max_passes):
             budget = 65000 - len(bm.verts)
+            if stage_budget is not None:
+                budget = min(budget, stage_budget - (len(bm.verts) - n_before))
             if budget <= 0:
                 break
             bm.edges.index_update()
@@ -418,12 +422,18 @@ def _subdivide_post_wrap_chords(skin_objs, mesh_obj, max_edge_len: float = 0.028
             for edge in bm.edges:
                 pa, pb = (world[vert] for vert in edge.verts)
                 length = (pa - pb).length
-                if length > max_edge_len and any(
-                    any(bvh.find_nearest(pa.lerp(pb, t), near_skin_m)[0] is not None for bvh in bvhs)
-                    for t in (0.15, 0.35, 0.5, 0.65, 0.85)
-                ):
-                    long_edges.append((-length, edge.index, edge))
-            cuts = _quad_chord_cuts((edge for _, _, edge in sorted(long_edges)), budget)
+                if length <= max_edge_len:
+                    continue
+                signed_depth = math.inf
+                for t in (0.15, 0.35, 0.5, 0.65, 0.85):
+                    probe = pa.lerp(pb, t)
+                    for bvh in bvhs:
+                        hit, normal, _, _ = bvh.find_nearest(probe, near_skin_m)
+                        if hit is not None and normal is not None:
+                            signed_depth = min(signed_depth, (probe - hit).dot(normal))
+                if math.isfinite(signed_depth) and signed_depth <= max_signed_clearance:
+                    long_edges.append((signed_depth, -length, edge.index, edge))
+            cuts = _quad_chord_cuts((edge for _, _, _, edge in sorted(long_edges)), budget)
             if not cuts:
                 break
             original_ngons = {face for face in bm.faces if len(face.verts) > 4}
@@ -607,9 +617,15 @@ def _action_match_pose_and_fit(arm_obj, skin_objs, body_all_objs, garment_obj, i
     )
 
     split_chords = 0
+    chord_stage_vertices = []
     if not has_pendulum:
-        nv1 = _subdivide_post_wrap_chords(skin_objs, garment_obj, max_edge_len=0.025, near_skin_m=0.11, max_passes=4)
+        # Keep independent allocations for the eight clearance passes and final refinement.
+        available = max(0, 65000 - len(garment_obj.data.vertices))
+        allotment = min(1200, available // 9)
+        nv1 = _subdivide_post_wrap_chords(skin_objs, garment_obj, max_edge_len=0.025, near_skin_m=0.11,
+                                         max_passes=4, stage_budget=allotment, max_signed_clearance=0.004)
         split_chords += len(nv1)
+        chord_stage_vertices.append(len(nv1))
         pushed += _outward_clearance_wrap(
             skin_objs,
             garment_obj,
@@ -634,8 +650,10 @@ def _action_match_pose_and_fit(arm_obj, skin_objs, body_all_objs, garment_obj, i
             (0.032, 4, 0.008, 0.012, 0.060),
             (0.034, 3, 0.006, 0.010, 0.018),
         ):
-            nv_stage = _subdivide_post_wrap_chords(skin_objs, garment_obj, max_edge_len=edge_len, near_skin_m=0.11, max_passes=max_p)
+            nv_stage = _subdivide_post_wrap_chords(skin_objs, garment_obj, max_edge_len=edge_len, near_skin_m=0.11,
+                                                  max_passes=max_p, stage_budget=allotment, max_signed_clearance=min_c)
             split_chords += len(nv_stage)
+            chord_stage_vertices.append(len(nv_stage))
             _pop_subdivided_verts(
                 skin_objs,
                 garment_obj,
@@ -648,14 +666,19 @@ def _action_match_pose_and_fit(arm_obj, skin_objs, body_all_objs, garment_obj, i
                 target_clear=tgt_c,
                 max_disp=m_disp,
             )
-        nv_final = _subdivide_post_wrap_chords(skin_objs, garment_obj, max_edge_len=0.035, near_skin_m=0.10, max_passes=2)
+        nv_final = _subdivide_post_wrap_chords(skin_objs, garment_obj, max_edge_len=0.035, near_skin_m=0.10,
+                                              max_passes=2, stage_budget=allotment, max_signed_clearance=0.006)
         split_chords += len(nv_final)
+        chord_stage_vertices.append(len(nv_final))
+        _pop_subdivided_verts(skin_objs, garment_obj, arm_obj, inspection["skeleton_map"], center_y, max_wrap_z,
+                             nv_final, min_clear=0.006, target_clear=0.010, max_disp=0.018)
 
     return {
         "baked_arm_pose_delta_deg": baked_deg,
         "applied_scale": scale,
         "applied_translation": [round(x, 4) for x in trans],
         "split_long_chord_edges": split_chords,
+        "chord_stage_vertices": chord_stage_vertices,
         "clearance_pushed_verts": pushed,
     }
 
