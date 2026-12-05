@@ -114,6 +114,10 @@ class P0BlenderTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stdout[-1600:] + proc.stderr[-2400:])
 
+    def test_fidelity_only_materializes_samples_used_by_distance_checks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            self.fixture("bounded_fidelity_samples", temp)
+
     def test_case_02b_gap_merge_and_small_gasket_loss_trigger_rollback(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)

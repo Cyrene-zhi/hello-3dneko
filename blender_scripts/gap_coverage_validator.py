@@ -31,6 +31,7 @@ def welded_surface(objects, weld_dist=1e-4):
         bm.faces.index_update()
         components = []
         seen = set()
+        expanded_vertices = set()
         for face in bm.faces:
             if face.index in seen:
                 continue
@@ -38,6 +39,11 @@ def welded_surface(objects, weld_dist=1e-4):
             seen.add(face.index)
             for current in shell:
                 for vert in current.verts:
+                    # The first visit already queues every face at this vertex.
+                    # Revisiting high-valence fans would scan the same list again.
+                    if vert.index in expanded_vertices:
+                        continue
+                    expanded_vertices.add(vert.index)
                     for adjacent in vert.link_faces:
                         if adjacent.index not in seen:
                             shell.append(adjacent)
