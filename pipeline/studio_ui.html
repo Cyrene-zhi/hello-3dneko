@@ -220,6 +220,7 @@
       max-width: 1680px; margin: 0 auto; padding: 10px 16px;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
     }
+    .topbar-actions { flex-wrap: wrap; min-width: 0; }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .brand-mark {
       width: 32px; height: 32px; border-radius: 8px;
@@ -260,11 +261,9 @@
       flex: 1; max-width: 1680px; width: 100%; margin: 0 auto;
       display: grid; grid-template-columns: 272px minmax(0, 1fr) 392px;
     }
-    @media (max-width: 1180px) { .workspace { grid-template-columns: 1fr; } }
     .col-left { background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
     .col-center { background: var(--bg); display: flex; flex-direction: column; min-width: 0; }
     .col-right { background: var(--card); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; }
-    @media (max-width: 1180px) { .col-left, .col-right { border: none; border-bottom: 1px solid var(--border); } }
 
     .panel-sec { padding: 14px; border-bottom: 1px solid var(--border); }
     .panel-sec:last-child { border-bottom: none; }
@@ -307,6 +306,8 @@
       border: 1px solid var(--primary); background: var(--card);
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
     }
+
+    .pin-fields { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; margin-bottom: 10px; }
 
     .tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; gap: 4px; }
     .tab {
@@ -485,6 +486,49 @@
       box-shadow: 0 0 6px rgba(var(--prism-rgb), 0.7);
     }
     .effort-seg.is-active .effort-tick { transform: scale(1.28); }
+    /* Keep the stage on the first screen when Studio shares the window with an IDE. */
+    @media (max-width: 1180px) {
+      .topbar { position: relative; }
+      .topbar-inner { reading-flow: flex-visual; }
+      .stepper { order: 1; flex: 1 0 100%; min-width: 0; padding: 3px; }
+      .topbar-actions .btn, .stage-bar .btn, .drawer .btn {
+        max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+      }
+      #btn-agent-dock { flex-wrap: wrap; }
+      #btn-agent-dock .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+      .workspace {
+        grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+        grid-template-areas: "stages viewport" "tools tools";
+        reading-flow: grid-rows;
+      }
+      .col-left { grid-area: stages; min-width: 0; }
+      .col-center { grid-area: viewport; }
+      .col-right { grid-area: tools; border-left: 0; border-top: 1px solid var(--border); }
+      .col-left, .col-right, .sub-bar { overflow-wrap: anywhere; }
+      .tabs { flex-wrap: wrap; }
+      .sub-bar .row { flex-wrap: wrap; min-width: 0; }
+      .viewport-box { min-height: clamp(300px, 60vh, 490px); }
+      #v3d-canvas { position: absolute; inset: 0; }
+    }
+
+    @media (max-width: 760px) {
+      .workspace {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "viewport" "stages" "tools";
+      }
+      .col-left { border-right: 0; border-top: 1px solid var(--border); }
+      .topbar-inner, .stage-bar, .sub-bar, .panel-sec { padding-inline: 10px; }
+      .topbar-inner { gap: 6px; }
+      .stepper { order: 0; flex: 0 1 auto; }
+      .stage-bar .row { gap: 6px; }
+      .pin-sheet { left: 8px; right: 8px; }
+      .pin-fields { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    @media (max-width: 480px) {
+      .topbar-actions, .sub-bar .row { gap: 5px; }
+      .topbar-actions .btn, .stage-bar .btn, .sub-bar .btn { padding-inline: 8px; }
+    }
   </style>
 </head>
 <body>
@@ -620,7 +664,7 @@
 
         <nav class="stepper" id="stage-stepper" aria-label="Pipeline Stages"></nav>
 
-        <div class="row" style="flex-wrap:wrap">
+        <div class="row topbar-actions">
           <button id="btn-open-setup" type="button" class="btn" title="打开首次部署检测页">部署向导</button>
           <button id="btn-lang" type="button" class="btn mono">中 / EN</button>
           <button id="btn-theme" type="button" class="btn">深 / 浅</button>
@@ -827,7 +871,7 @@
               <span id="t-pin-new" style="font-size:13px;font-weight:600">新建视觉圈注工单（实时同步 MCP）</span>
               <span id="pin-coord-text" class="mono sec-text" style="font-size:12px"></span>
             </div>
-            <div style="display:grid;grid-template-columns:150px 1fr;gap:8px;margin-bottom:10px">
+            <div class="pin-fields">
               <select id="pin-part" class="select">
                 <option value="Primary_Mesh">Primary_Mesh</option>
                 <option value="Secondary_Part">Secondary_Part</option>
