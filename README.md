@@ -251,3 +251,15 @@ Hello 3DNeko 开源版严格采用 **100% BYOK（Bring Your Own Key）** 模式�
 - **Blender 与 PyMeshLab 隔离执行工人面 (`blender_scripts/`, `gpl_workers/`, `gre/blender_io.py`, `gre/pipeline_worker.py`, `gre/*_cli.py`)**：遵循 **GNU GPL-3.0-or-later**（详见 [blender_scripts/LICENSE-GPL-3.0-NOTICE.md](blender_scripts/LICENSE-GPL-3.0-NOTICE.md) 与 [gpl_workers/README.md](gpl_workers/README.md)），由外部主进程通过 `subprocess` 与短路径 JSON/OBJ/GLB 标准文件隔离调用。
 - **可选 MIT 外核适配器 (`pipeline/retopo_backends.py`)**：支持按需探测并调用独立 MIT 协议 CLI（如 `AutoRemesher`）。
 - **零 AGPL 记忆组件绑定**：本仓不依赖也不包含任何 `AGPL` 协议外部记忆服务端；本地经验记录采用独立轻量化 JSONL 账本结构。
+
+---
+
+## Contributors & AI Co-Authors / 贡献者与 AI 协同伙伴
+
+Hello 3DNeko is built through human + multi-Agent public-interest collaboration:
+
+- **Maintainer & Community Contributors**: `@caishi490-pixel`, `@sanda-tt` (PR #2, PR #3) — welcome to claim a task from [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)!
+- **AI Engineering Co-Authors**:
+  - **Google Gemini / Antigravity** (`gemini-code-assist[bot]`) — architecture orchestration, Studio workbench, visual QA & Blender geometry scripting
+  - **OpenAI Codex** (`chatgpt-codex-connector[bot]`) — parallel module engineering, UV/retopology & cloth-rigging iterations
+  - **Anthropic Claude** (`claude`) — code review, edge-case hardening & documentation refinement
