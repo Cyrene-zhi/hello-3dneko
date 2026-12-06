@@ -1050,6 +1050,8 @@
         helloPrompt: '你好，请用一句简短中文回复确认已成功连上 Hello 3DNeko Studio。',
         stageNames: { s1: '', s2: '', s3: '' },
         statusNames: { passed: '已签收', pending: '待处理', blocked: '待修通', locked: '待解锁' },
+        ticketStatuses: { open: '待修', in_progress: '修复中', resolved: '已解决', wont_fix: '无需修改' },
+        ticketResolutionPrefix: '修复回执：',
       },
       en: {
         langBtn: '中文',
@@ -1161,6 +1163,8 @@
         helloPrompt: 'Hello, please reply in one short sentence confirming you are connected to Hello 3DNeko Studio.',
         stageNames: { s1: '', s2: '', s3: '' },
         statusNames: { passed: 'Approved', pending: 'Pending', blocked: 'Needs Fix', locked: 'Locked' },
+        ticketStatuses: { open: 'Open', in_progress: 'In Progress', resolved: 'Resolved', wont_fix: 'Won\'t Fix' },
+        ticketResolutionPrefix: 'Resolution: ',
       },
     };
 
@@ -1215,6 +1219,14 @@
       if (status === 'passed') return 'badge-ok';
       if (status === 'blocked') return 'badge-err';
       if (status === 'pending') return 'badge-warn';
+      return '';
+    }
+    function escHtml(str) {
+      return String(str == null ? '' : str).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+    function ticketBadgeCls(status) {
+      if (status === 'resolved') return 'badge-ok';
+      if (status === 'in_progress') return 'badge-warn';
       return '';
     }
     function fmtMs(ms) {
@@ -1630,10 +1642,10 @@
       $('left-snaps').innerHTML = st.snapshots.map((sn) => `
         <div class="list-item ${sn.active ? 'active' : ''}" style="cursor:default">
           <div class="between" style="width:100%">
-            <span class="mono" style="font-size:12px;overflow:hidden;text-overflow:ellipsis">${sn.name}</span>
+            <span class="mono" style="font-size:12px;overflow:hidden;text-overflow:ellipsis">${escHtml(sn.name)}</span>
             ${sn.active ? `<span class="badge badge-ok">${t('current')}</span>` : ''}
           </div>
-          <span style="font-size:12px;color:var(--fg-secondary)">${sn.meta}</span>
+          <span style="font-size:12px;color:var(--fg-secondary)">${escHtml(sn.meta)}</span>
         </div>
       `).join('');
 
@@ -1676,24 +1688,33 @@
         </div>
       `).join('');
 
+      const tkStatuses = t('ticketStatuses');
       $('tickets-count').textContent = `${st.tickets.length}`;
       $('tickets-list').innerHTML = st.tickets.length
-        ? st.tickets.map((tk) => `
+        ? st.tickets.map((tk) => {
+            const tkSt = tk.status || 'open';
+            const stLabel = (tkStatuses && Object.prototype.hasOwnProperty.call(tkStatuses, tkSt)) ? tkStatuses[tkSt] : tkSt;
+            const resText = String(tk.resolution == null ? '' : tk.resolution).trim();
+            const doneStyle = tkSt === 'resolved' ? ';opacity:0.78' : '';
+            return `
             <div class="ticket-item ${tk.id === ui.focusedTicketId ? 'focused' : ''}">
               <div class="between">
                 <label class="row" style="cursor:pointer;min-width:0">
-                  <input type="checkbox" data-tchk="${tk.id}" ${tk.checked ? 'checked' : ''} />
-                  <span class="mono" style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis">${tk.id} · ${tk.part}</span>
+                  <input type="checkbox" data-tchk="${escHtml(tk.id)}" ${tk.checked ? 'checked' : ''} />
+                  <span class="mono" style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis">${escHtml(tk.id)} · ${escHtml(tk.part)}</span>
+                  <span class="badge ${ticketBadgeCls(tkSt)}" style="font-size:11px;padding:1px 6px">${escHtml(stLabel)}</span>
                 </label>
                 <div class="row" style="gap:6px">
-                  <button type="button" data-tfoc="${tk.id}" class="btn" style="padding:2px 7px">${t('locate')}</button>
-                  <button type="button" data-tdel="${tk.id}" class="btn" style="padding:2px 7px">${t('del')}</button>
+                  <button type="button" data-tfoc="${escHtml(tk.id)}" class="btn" style="padding:2px 7px">${t('locate')}</button>
+                  <button type="button" data-tdel="${escHtml(tk.id)}" class="btn" style="padding:2px 7px">${t('del')}</button>
                 </div>
               </div>
-              <div style="font-size:12px;color:var(--fg)">${tk.note}</div>
-              <div class="mono muted-text" style="font-size:12px">${tk.pose} · (${tk.x}%, ${tk.y}%)</div>
+              <div style="font-size:12px;color:var(--fg)${doneStyle}">${escHtml(tk.note)}</div>
+              ${resText ? `<div style="font-size:11px;color:var(--success);margin-top:2px">${escHtml(t('ticketResolutionPrefix'))}${escHtml(resText)}</div>` : ''}
+              <div class="mono muted-text" style="font-size:12px${doneStyle}">${escHtml(tk.pose)} · (${escHtml(tk.x)}%, ${escHtml(tk.y)}%)</div>
             </div>
-          `).join('')
+          `;
+          }).join('')
         : `<div style="font-size:12px;color:var(--fg-secondary);padding:10px;border:1px dashed var(--border);border-radius:8px">${t('noTickets')}</div>`;
 
       $('tickets-list').querySelectorAll('[data-tchk]').forEach((cb) => {
@@ -1743,8 +1764,8 @@
       $('stream-count').textContent = S.logs.length ? `(${S.logs.length})` : '';
       $('stream-list').innerHTML = S.logs.map((row) => `
         <div class="log-item">
-          <div class="between muted-text" style="margin-bottom:2px"><span>[${row.tag}]</span><span>${row.ts}</span></div>
-          <div style="color:var(--fg)">${row.msg}</div>
+          <div class="between muted-text" style="margin-bottom:2px"><span>[${escHtml(row.tag)}]</span><span>${escHtml(row.ts)}</span></div>
+          <div style="color:var(--fg)">${escHtml(row.msg)}</div>
         </div>
       `).join('');
 
@@ -1758,9 +1779,9 @@
       const drawInto = (container) => {
         if (!ui.showPins) { container.innerHTML = ''; return; }
         let html = st.tickets.map((tk, idx) => `
-          <div style="position:absolute;left:${tk.x}%;top:${tk.y}%;transform:translate(-50%,-50%)">
+          <div style="position:absolute;left:${escHtml(tk.x)}%;top:${escHtml(tk.y)}%;transform:translate(-50%,-50%)">
             ${tk.id === ui.focusedTicketId ? '<span class="pin-ripple" style="position:absolute;left:50%;top:50%;width:26px;height:26px;border-radius:999px;border:2px solid var(--primary);pointer-events:none"></span>' : ''}
-            <button type="button" data-pinid="${tk.id}" class="pin-dot-btn ${tk.id === ui.focusedTicketId ? 'focused' : ''}" title="${tk.part}: ${tk.note}">${idx + 1}</button>
+            <button type="button" data-pinid="${escHtml(tk.id)}" class="pin-dot-btn ${tk.id === ui.focusedTicketId ? 'focused' : ''}" title="${escHtml(tk.part)}: ${escHtml(tk.note)}">${idx + 1}</button>
           </div>
         `).join('');
         if (ui.pendingPin) {
