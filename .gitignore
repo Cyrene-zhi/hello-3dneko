@@ -3,6 +3,7 @@
 # User generated workspaces, intermediate attempts, renders & models
 projects/
 archive_private/
+mcp-test/
 *.blend
 *.blend1
 *.blend2

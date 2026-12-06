@@ -436,7 +436,11 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
                 },
                 "input_path": {
                     "type": "string",
-                    "description": "Optional path to a .glb, .gltf, or .blend asset file.",
+                    "description": (
+                        "Optional path to a .glb, .gltf, or .blend asset file. "
+                        "If omitted or empty, defaults to the target stage's bound asset_path "
+                        "(or renders the built-in procedural demo mesh when no stage asset is bound)."
+                    ),
                 },
                 "res": {
                     "type": "integer",
@@ -820,6 +824,7 @@ def _tool_trigger_blender_preview(manager: Any, args: dict[str, Any]) -> Any:
         res=res,
         samples=samples,
         sync=sync,
+        fallback_stage_asset=True,
     )
 
 

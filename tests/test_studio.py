@@ -1302,6 +1302,133 @@ class StudioServerTests(unittest.TestCase):
                 -32602,
             )
 
+    def test_mcp_preview_immediate_cancel_and_stage_asset_fallback(self) -> None:
+        stage_glb = _write_minimal_glb(Path(self._tmp.name) / "bound_stage_asset.glb")
+        resolved_glb = str(stage_glb.resolve())
+        self._mcp_call("studio_switch_asset", {"stage_id": "s2", "asset_path": str(stage_glb)}, req_id=1)
+
+        orig_popen = subprocess.Popen
+        spawned_procs: list[subprocess.Popen[str]] = []
+        captured_cmds: list[list[str]] = []
+
+        def _spawn_fast_preview(cmd, **kwargs):
+            captured_cmds.append(list(cmd))
+            out_dir = Path(cmd[cmd.index("--out") + 1])
+            script = (
+                "import json, pathlib, sys; "
+                "out = pathlib.Path(sys.argv[1]); "
+                "report = {'source': 'bound_stage_asset.glb', 'blender_version': '4.3.0', "
+                "'cycles_device': 'CPU', 'elapsed_seconds': 0.1, "
+                "'summary': {'mesh_count': 1, 'face_count': 128, 'quad_pct': 100.0, 'non_manifold_edges': 0}, "
+                "'parts': [], 'renders': {}}; "
+                "(out / 'preview_report.json').write_text(json.dumps(report), encoding='utf-8')"
+            )
+            proc = orig_popen([sys.executable, "-c", script, str(out_dir)], **kwargs)
+            spawned_procs.append(proc)
+            return proc
+
+        def _spawn_slow_preview(cmd, **kwargs):
+            captured_cmds.append(list(cmd))
+            proc = orig_popen(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                **kwargs,
+            )
+            spawned_procs.append(proc)
+            return proc
+
+        def _wait_terminal(job_id: str) -> dict:
+            deadline = time.monotonic() + 10.0
+            last: dict | None = None
+            while time.monotonic() < deadline:
+                last = self._mcp_call("studio_get_job_status", {"job_id": job_id}, req_id=50)["job"]
+                if last["status"] in ("completed", "failed", "cancelled"):
+                    return last
+                time.sleep(0.05)
+            self.fail(f"Job {job_id} did not settle in time: {last}")
+
+        try:
+            # 1. MCP preview falls back to stage's bound asset_path when input_path is omitted or empty
+            with (
+                mock.patch("pipeline.studio_server.require_blender", return_value="blender"),
+                mock.patch("pipeline.studio_server.subprocess.Popen", side_effect=_spawn_fast_preview),
+            ):
+                job_omitted = self._mcp_call(
+                    "studio_trigger_blender_preview",
+                    {"stage_id": "s2", "res": 256, "samples": 4, "sync": False},
+                    req_id=2,
+                )
+                self.assertEqual(job_omitted["input_path"], resolved_glb)
+                self.assertIn("--input", captured_cmds[-1])
+                self.assertEqual(captured_cmds[-1][captured_cmds[-1].index("--input") + 1], resolved_glb)
+                self.assertEqual(_wait_terminal(job_omitted["id"])["status"], "completed")
+
+                job_empty = self._mcp_call(
+                    "studio_trigger_blender_preview",
+                    {"stage_id": "s2", "input_path": "", "res": 256, "samples": 4, "sync": False},
+                    req_id=3,
+                )
+                self.assertEqual(job_empty["input_path"], resolved_glb)
+                self.assertIn("--input", captured_cmds[-1])
+                self.assertEqual(captured_cmds[-1][captured_cmds[-1].index("--input") + 1], resolved_glb)
+                self.assertEqual(_wait_terminal(job_empty["id"])["status"], "completed")
+
+                # Unbound stage s1 still renders built-in procedural demo (no --input)
+                job_demo = self._mcp_call(
+                    "studio_trigger_blender_preview",
+                    {"stage_id": "s1", "res": 256, "samples": 4, "sync": False},
+                    req_id=4,
+                )
+                self.assertEqual(job_demo["input_path"], "")
+                self.assertNotIn("--input", captured_cmds[-1])
+                self.assertEqual(_wait_terminal(job_demo["id"])["status"], "completed")
+
+                # REST POST /api/blender/render keeps Web UI contract (empty input_path renders demo mesh)
+                code, rest_demo = _req(
+                    f"{self.base_url}/api/blender/render",
+                    method="POST",
+                    body={"stage_id": "s2", "input_path": "", "res": 256, "samples": 4, "sync": False},
+                )
+                self.assertEqual(code, 200)
+                self.assertEqual(rest_demo["input_path"], "")
+                self.assertNotIn("--input", captured_cmds[-1])
+                self.assertEqual(_wait_terminal(rest_demo["id"])["status"], "completed")
+
+            # 2. Zero-delay immediate studio_cancel_job right after async preview launch must succeed on 1st try
+            with (
+                mock.patch("pipeline.studio_server.require_blender", return_value="blender"),
+                mock.patch("pipeline.studio_server.subprocess.Popen", side_effect=_spawn_slow_preview),
+            ):
+                slow_preview = self._mcp_call(
+                    "studio_trigger_blender_preview",
+                    {"stage_id": "s2", "res": 256, "samples": 64, "sync": False},
+                    req_id=5,
+                )
+                slow_id = slow_preview["id"]
+                # Cancel immediately without sleeping or waiting for stdout logs
+                cancel_res = self._mcp_call("studio_cancel_job", {"job_id": slow_id}, req_id=6)
+                self.assertEqual(cancel_res, {"job_id": slow_id, "cancelled": True})
+
+                spawned_procs[-1].wait(timeout=5)
+                settle_deadline = time.monotonic() + 5.0
+                while time.monotonic() < settle_deadline:
+                    if slow_id not in self.manager._active_procs:
+                        break
+                    time.sleep(0.05)
+                time.sleep(0.1)
+
+                settled = self._mcp_call("studio_get_job_status", {"job_id": slow_id}, req_id=7)["job"]
+                self.assertEqual(settled["status"], "cancelled")
+                self.assertEqual(settled["progress"]["phase"], "cancelled")
+                self.assertTrue(settled["finished_at"])
+
+                second_cancel = self._mcp_call("studio_cancel_job", {"job_id": slow_id}, req_id=8)
+                self.assertEqual(second_cancel, {"job_id": slow_id, "cancelled": False})
+        finally:
+            for p in spawned_procs:
+                if p.poll() is None:
+                    p.kill()
+                p.wait(timeout=5)
+
     def test_headless_blender_probe_and_demo_render(self) -> None:
         try:
             require_blender(DEFAULT_BLENDER_EXE)

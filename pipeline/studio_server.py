@@ -1216,12 +1216,16 @@ class StudioStateManager:
         res: int = 512,
         samples: int = 12,
         sync: bool = False,
+        *,
+        fallback_stage_asset: bool = False,
     ) -> dict[str, Any]:
         with self._lock:
             sid = self._resolve_stage_locked(stage_id)
+            cleaned_input = str(input_path or "").strip()
+            if not cleaned_input and fallback_stage_asset:
+                cleaned_input = str(self.stages[sid].get("asset_path") or "").strip()
         res_i = _check_int_param("res", res, min_val=256, max_val=1024)
         samples_i = _check_int_param("samples", samples, min_val=4, max_val=64)
-        cleaned_input = str(input_path or "").strip()
         resolved_input: Path | None = _validate_asset_path(cleaned_input) if cleaned_input else None
 
         blender_path = require_blender(self.blender_exe)
@@ -1264,16 +1268,8 @@ class StudioStateManager:
             "error": None,
             "log_tail": [],
         }
-        with self._lock:
-            self.jobs[run_id] = job
-            if resolved_input is not None and sid in self.stages:
-                self.stages[sid]["asset_path"] = str(resolved_input)
-            initial_job_copy = self._sanitize_job(job)
 
-        def _worker() -> dict[str, Any]:
-            source_label = resolved_input.name if resolved_input is not None else "内置开源 Demo 3D 网格"
-            self.add_log("BLENDER", f"[{run_id}] 启动无头 Blender 渲染 ({source_label}, {res_i}px, {samples_i} spp)...")
-            self.broadcast("state", self.snapshot_state())
+        try:
             proc = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -1283,9 +1279,29 @@ class StudioStateManager:
                 errors="replace",
                 **_popen_session_kwargs(),
             )
+        except Exception as exc:
+            job["status"] = "failed"
+            job["finished_at"] = now_iso()
+            job["progress"] = {"phase": "failed", "res": res_i, "samples": samples_i}
+            job["error"] = str(exc)[:600]
             with self._lock:
-                self._active_procs[run_id] = proc
+                self.jobs[run_id] = job
+            self.add_log("ERROR", f"[{run_id}] 启动无头 Blender 渲染进程失败: {exc}")
+            self.broadcast("state", self.snapshot_state())
+            raise
 
+        with self._lock:
+            self.jobs[run_id] = job
+            self._active_procs[run_id] = proc
+            if resolved_input is not None and sid in self.stages:
+                self.stages[sid]["asset_path"] = str(resolved_input)
+            initial_job_copy = self._sanitize_job(job)
+
+        source_label = resolved_input.name if resolved_input is not None else "内置开源 Demo 3D 网格"
+        self.add_log("BLENDER", f"[{run_id}] 启动无头 Blender 渲染 ({source_label}, {res_i}px, {samples_i} spp)...")
+        self.broadcast("state", self.snapshot_state())
+
+        def _worker() -> dict[str, Any]:
             assert proc.stdout is not None
             try:
                 for raw in proc.stdout:
