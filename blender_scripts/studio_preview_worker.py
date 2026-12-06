@@ -17,6 +17,7 @@ import sys
 import time
 from pathlib import Path
 
+import _cycles
 import bmesh
 import bpy
 from mathutils import Vector
@@ -183,7 +184,8 @@ def _setup_studio_render(scene: bpy.types.Scene, res: int, samples: int) -> tupl
 
     device = configure_cycles(scene)
     scene.cycles.samples = max(4, samples)
-    scene.cycles.use_denoising = True
+    # Some distro builds ship Cycles without its CPU denoiser.
+    scene.cycles.use_denoising = device != "CPU" or _cycles.with_openimagedenoise
     scene.render.image_settings.file_format = "PNG"
     scene.render.resolution_x = res
     scene.render.resolution_y = res

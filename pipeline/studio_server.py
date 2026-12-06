@@ -38,7 +38,9 @@ SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 def _split_cli(raw_cmd: str) -> list[str]:
-    tokens = shlex.split(raw_cmd, posix=False) if raw_cmd.strip() else []
+    if os.name != "nt":
+        return shlex.split(raw_cmd)
+    tokens = shlex.split(raw_cmd, posix=False)
     cleaned: list[str] = []
     for tok in tokens:
         if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in ('"', "'"):

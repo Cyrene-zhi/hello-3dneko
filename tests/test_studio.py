@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -12,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 from pipeline.config import DEFAULT_BLENDER_EXE, require_blender
-from pipeline.studio_server import create_studio_server
+from pipeline.studio_server import _split_cli, create_studio_server
 
 
 def _req(url: str, method: str = "GET", body: dict | None = None) -> tuple[int, dict]:
@@ -20,6 +21,15 @@ def _req(url: str, method: str = "GET", body: dict | None = None) -> tuple[int, 
     req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=120) as resp:
         return resp.status, json.loads(resp.read().decode("utf-8"))
+
+
+class StudioCliTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX command syntax")
+    def test_split_cli_with_quoted_option_value(self) -> None:
+        self.assertEqual(
+            _split_cli('"/opt/example cli/agent" --title="你好 Studio" {prompt}'),
+            ["/opt/example cli/agent", "--title=你好 Studio", "{prompt}"],
+        )
 
 
 class StudioServerTests(unittest.TestCase):
