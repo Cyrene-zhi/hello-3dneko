@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 import tempfile
 import threading
@@ -11,6 +10,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 from pipeline.config import DEFAULT_BLENDER_EXE, require_blender
 from pipeline.studio_server import _split_cli, create_studio_server
@@ -24,12 +24,15 @@ def _req(url: str, method: str = "GET", body: dict | None = None) -> tuple[int, 
 
 
 class StudioCliTests(unittest.TestCase):
-    @unittest.skipIf(os.name == "nt", "POSIX command syntax")
     def test_split_cli_with_quoted_option_value(self) -> None:
-        self.assertEqual(
-            _split_cli('"/opt/example cli/agent" --title="你好 Studio" {prompt}'),
-            ["/opt/example cli/agent", "--title=你好 Studio", "{prompt}"],
-        )
+        with patch("pipeline.studio_server.os.name", "posix"):
+            args = _split_cli('"/opt/example cli/agent" --title="你好 Studio" {prompt}')
+        self.assertEqual(args, ["/opt/example cli/agent", "--title=你好 Studio", "{prompt}"])
+
+    def test_split_cli_preserves_windows_backslashes(self) -> None:
+        with patch("pipeline.studio_server.os.name", "nt"):
+            args = _split_cli(r'"tools\example cli\agent.exe" {prompt}')
+        self.assertEqual(args, [r"tools\example cli\agent.exe", "{prompt}"])
 
 
 class StudioServerTests(unittest.TestCase):

@@ -17,10 +17,14 @@ import sys
 import time
 from pathlib import Path
 
-import _cycles
 import bmesh
 import bpy
 from mathutils import Vector
+
+try:
+    import _cycles
+except ImportError:
+    _cycles = None
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -173,6 +177,17 @@ def _build_open_demo_scene() -> list[bpy.types.Object]:
     return created
 
 
+def _configure_preview_denoising(cycles, device: str) -> None:
+    # A GPU backend alone does not guarantee an available denoiser.
+    if getattr(_cycles, "with_openimagedenoise", False):
+        cycles.use_denoising = True
+    elif device == "OPTIX":
+        cycles.denoiser = "OPTIX"
+        cycles.use_denoising = True
+    else:
+        cycles.use_denoising = False
+
+
 def _setup_studio_render(scene: bpy.types.Scene, res: int, samples: int) -> tuple[str, bpy.types.Object]:
     world = bpy.data.worlds.new("StudioPreviewWorld")
     scene.world = world
@@ -184,8 +199,7 @@ def _setup_studio_render(scene: bpy.types.Scene, res: int, samples: int) -> tupl
 
     device = configure_cycles(scene)
     scene.cycles.samples = max(4, samples)
-    # Some distro builds ship Cycles without its CPU denoiser.
-    scene.cycles.use_denoising = device != "CPU" or _cycles.with_openimagedenoise
+    _configure_preview_denoising(scene.cycles, device)
     scene.render.image_settings.file_format = "PNG"
     scene.render.resolution_x = res
     scene.render.resolution_y = res
