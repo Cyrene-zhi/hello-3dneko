@@ -11,13 +11,16 @@ Features:
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import queue
 import re
 import shlex
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -31,10 +34,222 @@ from typing import Any
 
 from pipeline.asset_triage import triage_asset
 from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT, now_iso, require_blender
+from pipeline.studio_mcp_tools import (
+    DEFAULT_RETOPO_MAX_FACES,
+    DEFAULT_RETOPO_MIN_FACES,
+    PYMESHLAB_OPERATIONS,
+    TICKET_STATUSES,
+    handle_mcp_rpc as _dispatch_mcp_rpc,
+    inspect_retopo_progress,
+)
 
 PREVIEW_WORKER_SCRIPT = REPO_ROOT / "blender_scripts" / "studio_preview_worker.py"
 UI_HTML_PATH = Path(__file__).resolve().parent / "studio_ui.html"
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+ALLOWED_ASSET_SUFFIXES = frozenset({".glb", ".gltf", ".blend"})
+ALLOWED_PYMESHLAB_OPERATIONS = frozenset(PYMESHLAB_OPERATIONS)
+JOB_LOG_TAIL_LIMIT = 40
+JOB_LOG_LINE_MAX_CHARS = 300
+SNAPSHOT_JOB_LOG_TAIL_LIMIT = 5
+
+
+def _validate_asset_path(raw_path: str) -> Path:
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        raise ValueError("Asset path is required")
+    cleaned = raw_path.strip()
+    try:
+        resolved = Path(cleaned).resolve(strict=True)
+    except OSError as exc:
+        raise ValueError(f"Asset file not found: {cleaned}") from exc
+    if not resolved.is_file():
+        raise ValueError(f"Asset path is not a file: {cleaned}")
+    if resolved.suffix.lower() not in ALLOWED_ASSET_SUFFIXES:
+        allowed = ", ".join(sorted(ALLOWED_ASSET_SUFFIXES))
+        raise ValueError(f"Unsupported asset format '{resolved.suffix}'. Expected one of: {allowed}")
+    return resolved
+
+
+def _popen_session_kwargs() -> dict[str, Any]:
+    return {"start_new_session": True} if os.name != "nt" else {}
+
+
+def _terminate_process_tree(proc: subprocess.Popen[Any]) -> None:
+    """Best-effort termination of a subprocess and any child processes (e.g. headless Blender)."""
+    poll_fn = getattr(proc, "poll", None)
+    if callable(poll_fn) and poll_fn() is not None:
+        return
+    pid = getattr(proc, "pid", None)
+    if isinstance(pid, int) and pid > 0:
+        if os.name == "nt":
+            try:
+                subprocess.run(
+                    ["taskkill", "/PID", str(pid), "/T", "/F"],
+                    capture_output=True,
+                    timeout=5,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
+        else:
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except OSError:
+                pass
+    if not (callable(poll_fn) and poll_fn() is not None):
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+
+
+def _append_job_log_locked(job: dict[str, Any], line: str) -> None:
+    tail = job.setdefault("log_tail", [])
+    tail.append(line[:JOB_LOG_LINE_MAX_CHARS])
+    if len(tail) > JOB_LOG_TAIL_LIMIT:
+        job["log_tail"] = tail[-JOB_LOG_TAIL_LIMIT:]
+
+
+def _build_retopo_cmd(
+    resolved_input: Path,
+    work_dir: Path,
+    *,
+    max_iters: int,
+    min_faces: int | None,
+    max_faces: int | None,
+    min_quad_ratio: float | None,
+    min_valence4_ratio: float | None,
+    pymeshlab_operation: str | None,
+    dry_run: bool,
+) -> list[str]:
+    cmd: list[str] = [
+        sys.executable,
+        str(REPO_ROOT / "run_pipeline.py"),
+        "retopo",
+        "--input",
+        str(resolved_input),
+        "--out",
+        str(work_dir),
+        "--max-iters",
+        str(max_iters),
+    ]
+    if min_faces is not None:
+        cmd.extend(["--min-faces", str(min_faces)])
+    if max_faces is not None:
+        cmd.extend(["--max-faces", str(max_faces)])
+    if min_quad_ratio is not None:
+        cmd.extend(["--min-quad-ratio", str(min_quad_ratio)])
+    if min_valence4_ratio is not None:
+        cmd.extend(["--min-valence4-ratio", str(min_valence4_ratio)])
+    if pymeshlab_operation is not None:
+        cmd.extend(["--pymeshlab-operation", pymeshlab_operation])
+    if dry_run:
+        cmd.append("--dry-run")
+    return cmd
+
+
+def _check_int_param(name: str, val: Any, *, min_val: int | None = None, max_val: int | None = None) -> int:
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise ValueError(f"Parameter '{name}' must be an integer")
+    if min_val is not None and val < min_val:
+        raise ValueError(f"Parameter '{name}' must be >= {min_val}")
+    if max_val is not None and val > max_val:
+        raise ValueError(f"Parameter '{name}' must be <= {max_val}")
+    return val
+
+
+def _check_ratio_param(name: str, val: Any) -> float:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        raise ValueError(f"Parameter '{name}' must be a number in (0.0, 1.0]")
+    fval = float(val)
+    if not (0.0 < fval <= 1.0):
+        raise ValueError(f"Parameter '{name}' must be in (0.0, 1.0]")
+    return fval
+
+
+def _extract_json_from_text(text: str) -> dict[str, Any] | None:
+    stripped = text.strip()
+    if not stripped:
+        return None
+    try:
+        parsed = json.loads(stripped)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+    decoder = json.JSONDecoder()
+    idx = stripped.rfind("{")
+    checked = 0
+    while idx != -1 and checked < 256:
+        checked += 1
+        try:
+            obj, end = decoder.raw_decode(stripped, idx)
+            if isinstance(obj, dict) and not stripped[end:].strip():
+                return obj
+        except json.JSONDecodeError:
+            pass
+        idx = stripped.rfind("{", 0, idx)
+    return None
+
+
+def _summarize_triage_profile(
+    profile: dict[str, Any],
+    *,
+    run_id: str,
+    input_path: str,
+    work_dir: Path,
+) -> dict[str, Any]:
+    parts = profile.get("parts") if isinstance(profile.get("parts"), list) else []
+    tag_set: set[str] = set()
+    routes_by_part: dict[str, str] = {}
+    route_counts: dict[str, int] = {}
+
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        for tag in part.get("asset_tags") or []:
+            if tag:
+                tag_set.add(str(tag))
+        route = str(part.get("recommended_retopo_route") or "").strip()
+        part_name = str(part.get("object_name") or part.get("part_id") or "").strip()
+        if route:
+            route_counts[route] = route_counts.get(route, 0) + 1
+            if part_name:
+                routes_by_part[part_name] = route
+
+    if not tag_set and isinstance(profile.get("asset_tags"), list):
+        for tag in profile["asset_tags"]:
+            if tag:
+                tag_set.add(str(tag))
+
+    asset_tags = sorted(tag_set)
+    unique_routes = list(route_counts.keys())
+    if len(unique_routes) == 1:
+        recommended_route = unique_routes[0]
+    elif len(unique_routes) > 1:
+        recommended_route = sorted(route_counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    else:
+        recommended_route = str(
+            profile.get("recommended_retopo_route") or profile.get("recommended_route") or "default"
+        )
+
+    scene_summary = profile.get("scene_summary") if isinstance(profile.get("scene_summary"), dict) else {}
+    return {
+        "run_id": run_id,
+        "schema_version": str(profile.get("schema_version") or "2.1"),
+        "source_path": str(profile.get("source_path") or input_path),
+        "work_dir": str(work_dir),
+        "mesh_count": int(scene_summary.get("mesh_count", len(parts))),
+        "total_faces_raw": int(scene_summary.get("total_faces_raw", 0)),
+        "shells_welded": int(scene_summary.get("shells_welded", 0)),
+        "welded_non_manifold_edges": int(scene_summary.get("welded_non_manifold_edges", 0)),
+        "has_existing_uv": bool(scene_summary.get("has_existing_uv", False)),
+        "asset_tags": asset_tags,
+        "recommended_retopo_route": recommended_route,
+        "routes_by_part": routes_by_part,
+        "route_counts": route_counts,
+        "available_backends": dict(profile.get("available_backends") or {}),
+        "triaged_at": now_iso(),
+    }
 
 
 def _split_cli(raw_cmd: str) -> list[str]:
@@ -175,6 +390,7 @@ def _default_stages() -> dict[str, dict[str, Any]]:
                 {"text": "Visual inspection & geometry gates approved", "ok": False},
             ],
             "latest_render": None,
+            "latest_triage": None,
         }
 
     return {
@@ -342,9 +558,40 @@ class StudioStateManager:
             if isinstance(raw.get("stages"), dict):
                 for sid, sdata in raw["stages"].items():
                     if sid in self.stages and isinstance(sdata, dict):
-                        for key in ("status", "status_text", "tickets", "gate_checks", "asset_path", "latest_render"):
+                        for key in (
+                            "status",
+                            "status_text",
+                            "tickets",
+                            "snapshots",
+                            "gate_checks",
+                            "asset_path",
+                            "latest_render",
+                            "latest_triage",
+                        ):
                             if key in sdata:
                                 self.stages[sid][key] = sdata[key]
+                        raw_tickets = self.stages[sid].get("tickets")
+                        if isinstance(raw_tickets, list):
+                            normalized_tickets: list[dict[str, Any]] = []
+                            for tk in raw_tickets:
+                                if not isinstance(tk, dict):
+                                    continue
+                                item = dict(tk)
+                                created = str(item.get("created_at") or now_iso())
+                                item["created_at"] = created
+                                if item.get("status") not in TICKET_STATUSES:
+                                    item["status"] = "open"
+                                if item.get("resolution") is None:
+                                    item["resolution"] = ""
+                                else:
+                                    item["resolution"] = str(item["resolution"])
+                                if not item.get("author"):
+                                    item["author"] = "user"
+                                if not item.get("updated_at"):
+                                    item["updated_at"] = created
+                                item.setdefault("checked", True)
+                                normalized_tickets.append(item)
+                            self.stages[sid]["tickets"] = normalized_tickets
         except Exception:
             pass
 
@@ -414,6 +661,12 @@ class StudioStateManager:
         self.broadcast("log", entry)
         return entry
 
+    def _sanitize_job(self, job: dict[str, Any], *, compact_log_limit: int | None = None) -> dict[str, Any]:
+        cleaned = {k: copy.deepcopy(v) for k, v in job.items() if k != "proc"}
+        if compact_log_limit is not None and isinstance(cleaned.get("log_tail"), list):
+            cleaned["log_tail"] = cleaned["log_tail"][-compact_log_limit:]
+        return cleaned
+
     def snapshot_state(self) -> dict[str, Any]:
         with self._lock:
             agents = self.list_agents()
@@ -422,19 +675,19 @@ class StudioStateManager:
             return {
                 "active_stage": self.active_stage,
                 "active_agent": self.active_agent,
-                "active_models": self.active_models,
-                "active_efforts": self.active_efforts,
+                "active_models": copy.deepcopy(self.active_models),
+                "active_efforts": copy.deepcopy(self.active_efforts),
                 "lang": self.lang,
                 "onboarding_completed": self.onboarding_completed,
                 "onboarding_checks": self._onboarding_checks(),
-                "blender": self.blender_info,
-                "agents": agents,
-                "stages": self.stages,
-                "logs": self.logs[:60],
+                "blender": copy.deepcopy(self.blender_info),
+                "agents": copy.deepcopy(agents),
+                "stages": copy.deepcopy(self.stages),
+                "logs": copy.deepcopy(self.logs[:60]),
                 "mcp_queue_len": len(self.mcp_queue),
-                "last_handshake": self.last_handshake,
+                "last_handshake": copy.deepcopy(self.last_handshake),
                 "active_jobs": [
-                    {k: v for k, v in job.items() if k != "proc"}
+                    self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
                     for job in list(self.jobs.values())[-8:]
                 ],
             }
@@ -591,46 +844,288 @@ class StudioStateManager:
             self.broadcast("state", self.snapshot_state())
         return removed
 
-    def add_ticket(self, body: dict[str, Any]) -> dict[str, Any]:
-        stage_id = str(body.get("stage_id") or self.active_stage)
+    def _resolve_stage_locked(self, stage_id: str | None = None) -> str:
+        sid = str(stage_id).strip() if stage_id is not None and str(stage_id).strip() else self.active_stage
+        if sid not in self.stages:
+            raise KeyError(f"Unknown stage: {sid}")
+        return sid
+
+    def resolve_stage_id(self, stage_id: str | None = None) -> str:
         with self._lock:
-            if stage_id not in self.stages:
-                raise KeyError(f"Unknown stage: {stage_id}")
+            return self._resolve_stage_locked(stage_id)
+
+    def has_job(self, job_id: str) -> bool:
+        jid = str(job_id or "").strip()
+        if not jid:
+            return False
+        with self._lock:
+            return jid in self.jobs
+
+    def list_tickets(self, stage_id: str | None = None, *, status: str = "all") -> dict[str, Any]:
+        if not isinstance(status, str):
+            raise ValueError("Parameter 'status' must be a string")
+        status_clean = status.strip() or "all"
+        allowed = ("all", *TICKET_STATUSES)
+        if status_clean not in allowed:
+            raise ValueError(f"Invalid ticket status '{status_clean}'. Expected one of: {', '.join(allowed)}")
+        with self._lock:
+            sid = self._resolve_stage_locked(stage_id)
+            raw_tickets = self.stages[sid].get("tickets", [])
+            if status_clean == "all":
+                filtered = [copy.deepcopy(tk) for tk in raw_tickets]
+            else:
+                filtered = [copy.deepcopy(tk) for tk in raw_tickets if (tk.get("status") or "open") == status_clean]
+            mcp_queue = copy.deepcopy(self.mcp_queue)
+        return {
+            "stage_id": sid,
+            "tickets": filtered,
+            "mcp_queue": mcp_queue,
+        }
+
+    def add_ticket(self, body: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(body, dict):
+            raise ValueError("Ticket payload must be an object")
+        status = str(body.get("status") or "open").strip()
+        if status not in TICKET_STATUSES:
+            raise ValueError(f"Invalid ticket status '{status}'. Expected one of: {', '.join(TICKET_STATUSES)}")
+        resolution = str(body.get("resolution") or "").strip()
+        author = str(body.get("author") or "user").strip() or "user"
+        with self._lock:
+            stage_id = self._resolve_stage_locked(body.get("stage_id"))
             stage = self.stages[stage_id]
             note = str(body.get("note", "")).strip()
             if not note:
                 raise ValueError("Ticket note cannot be empty")
+            ts = now_iso()
+            part = str(body.get("part") if body.get("part") is not None else "Outer_Robe").strip() or "Outer_Robe"
+            default_pose = stage.get("default_pose", "rest")
+            pose = str(body.get("pose") if body.get("pose") is not None else default_pose).strip() or default_pose
+            yaw = 0 if body.get("yaw") is None else int(body["yaw"])
+            pitch = 10 if body.get("pitch") is None else int(body["pitch"])
+            x_val = max(2, min(98, 50 if body.get("x") is None else int(body["x"])))
+            y_val = max(2, min(98, 50 if body.get("y") is None else int(body["y"])))
+            if "checked" in body and body["checked"] is not None:
+                checked = bool(body["checked"])
+            else:
+                checked = status not in ("resolved", "wont_fix")
             ticket = {
                 "id": f"{stage['short']}-{len(stage['tickets']) + 1}-{uuid.uuid4().hex[:3]}",
-                "part": str(body.get("part", "Outer_Robe")),
-                "pose": str(body.get("pose", stage.get("default_pose", "rest"))),
-                "yaw": int(body.get("yaw", 0)),
-                "pitch": int(body.get("pitch", 10)),
-                "x": max(2, min(98, int(body.get("x", 50)))),
-                "y": max(2, min(98, int(body.get("y", 50)))),
+                "part": part,
+                "pose": pose,
+                "yaw": yaw,
+                "pitch": pitch,
+                "x": x_val,
+                "y": y_val,
                 "note": note,
-                "checked": True,
-                "created_at": now_iso(),
+                "checked": checked,
+                "status": status,
+                "resolution": resolution,
+                "author": author,
+                "created_at": ts,
+                "updated_at": ts,
             }
             stage["tickets"].append(ticket)
             self._save_persisted()
-        self.add_log("PIN", f"新建视觉工单 {ticket['id']} ({ticket['part']} @ {ticket['pose']}): {note}")
+            ticket_copy = dict(ticket)
+        self.add_log("PIN", f"新建视觉工单 {ticket_copy['id']} ({ticket_copy['part']} @ {ticket_copy['pose']}): {note}")
         self.broadcast("state", self.snapshot_state())
-        return ticket
+        return ticket_copy
 
-    def update_ticket(self, stage_id: str, ticket_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    def find_ticket_stage(self, ticket_id: str) -> str:
+        tid = str(ticket_id or "").strip()
+        if not tid:
+            raise KeyError("Ticket not found: ")
         with self._lock:
-            stage = self.stages[stage_id]
+            matches = [
+                sid
+                for sid, stage in self.stages.items()
+                if any(t.get("id") == tid for t in stage.get("tickets", []))
+            ]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            raise ValueError(
+                f"Ambiguous ticket_id '{tid}' found in multiple stages ({', '.join(matches)}); specify stage_id"
+            )
+        raise KeyError(f"Ticket not found: {tid}")
+
+    def update_ticket(self, stage_id: str | None, ticket_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(body, dict):
+            raise ValueError("Ticket update payload must be an object")
+        tid = str(ticket_id or "").strip()
+        if not tid:
+            raise KeyError("Ticket not found: ")
+
+        new_status: str | None = None
+        if "status" in body and body["status"] is not None:
+            new_status = str(body["status"]).strip()
+            if new_status not in TICKET_STATUSES:
+                raise ValueError(
+                    f"Invalid ticket status '{new_status}'. Expected one of: {', '.join(TICKET_STATUSES)}"
+                )
+
+        explicit_checked = "checked" in body and body["checked"] is not None
+        new_checked = bool(body["checked"]) if explicit_checked else None
+
+        has_resolution = "resolution" in body and body["resolution"] is not None
+        new_resolution = str(body["resolution"]).strip() if has_resolution else None
+
+        has_note = "note" in body and body["note"] is not None
+        new_note = str(body["note"]).strip() if has_note else None
+        if has_note and not new_note:
+            raise ValueError("Ticket note cannot be empty")
+
+        updated_ticket: dict[str, Any] | None = None
+        changes: list[str] = []
+        with self._lock:
+            sid = (
+                self._resolve_stage_locked(stage_id)
+                if stage_id is not None and str(stage_id).strip()
+                else self.find_ticket_stage(tid)
+            )
+            stage = self.stages[sid]
             for t in stage["tickets"]:
-                if t["id"] == ticket_id:
-                    if "checked" in body:
-                        t["checked"] = bool(body["checked"])
-                    if "note" in body and str(body["note"]).strip():
-                        t["note"] = str(body["note"]).strip()
+                if t.get("id") == tid:
+                    if new_status is not None:
+                        t["status"] = new_status
+                        changes.append(f"status={new_status}")
+                    if explicit_checked:
+                        t["checked"] = bool(new_checked)
+                        changes.append(f"checked={t['checked']}")
+                    elif new_status in ("resolved", "wont_fix"):
+                        t["checked"] = False
+                        changes.append("checked=False")
+                    elif new_status == "open":
+                        t["checked"] = True
+                        changes.append("checked=True")
+                    if has_resolution and new_resolution is not None:
+                        t["resolution"] = new_resolution
+                        if new_resolution:
+                            changes.append(f"resolution={new_resolution[:80]}")
+                    if has_note and new_note:
+                        t["note"] = new_note
+                        changes.append("note updated")
+                    t.setdefault("status", "open")
+                    t.setdefault("resolution", "")
+                    t.setdefault("author", "user")
+                    t["updated_at"] = now_iso()
                     self._save_persisted()
-                    self.broadcast("state", self.snapshot_state())
-                    return t
-        raise KeyError(f"Ticket not found: {ticket_id}")
+                    updated_ticket = dict(t)
+                    break
+
+        if updated_ticket is None:
+            raise KeyError(f"Ticket not found: {tid}")
+        if changes:
+            self.add_log("PIN", f"更新工单 {tid} ({sid}): {', '.join(changes)}")
+        self.broadcast("state", self.snapshot_state())
+        return updated_ticket
+
+    def switch_asset(
+        self,
+        stage_id: str | None = None,
+        asset_path: str | None = None,
+        snapshot_id: str | None = None,
+        *,
+        activate: bool = True,
+    ) -> dict[str, Any]:
+        resolved_asset: Path | None = None
+        if asset_path is not None and str(asset_path).strip():
+            resolved_asset = _validate_asset_path(str(asset_path))
+        snap_id = str(snapshot_id).strip() if snapshot_id is not None and str(snapshot_id).strip() else None
+
+        with self._lock:
+            sid = self._resolve_stage_locked(stage_id)
+            stage = self.stages[sid]
+            matched_snap: dict[str, Any] | None = None
+            if snap_id is not None:
+                for sn in stage.get("snapshots", []):
+                    if sn.get("id") == snap_id:
+                        matched_snap = sn
+                        break
+                if matched_snap is None:
+                    raise KeyError(f"Snapshot not found: {snap_id}")
+
+            if resolved_asset is not None:
+                stage["asset_path"] = str(resolved_asset)
+            if matched_snap is not None:
+                for sn in stage.get("snapshots", []):
+                    sn["active"] = sn.get("id") == snap_id
+                if resolved_asset is None:
+                    snap_asset = str(matched_snap.get("asset_path") or "").strip()
+                    if snap_asset:
+                        stage["asset_path"] = snap_asset
+            if activate:
+                self.active_stage = sid
+
+            active_snap = next((dict(sn) for sn in stage.get("snapshots", []) if sn.get("active")), None)
+            self._save_persisted()
+            result = {
+                "active_stage": self.active_stage,
+                "stage_id": sid,
+                "asset_path": stage["asset_path"],
+                "active_snapshot": active_snap,
+            }
+
+        details: list[str] = [f"stage={sid}"]
+        if resolved_asset is not None:
+            details.append(f"asset={resolved_asset.name}")
+        if snap_id is not None:
+            details.append(f"snapshot={snap_id}")
+        if activate:
+            details.append("activated")
+        self.add_log("ASSET", f"切换工作区资产（{', '.join(details)}）")
+        self.broadcast("state", self.snapshot_state())
+        return result
+
+    def submit_candidate(
+        self,
+        stage_id: str | None,
+        candidate_name: str,
+        summary: str = "",
+        *,
+        asset_path: str | None = None,
+    ) -> dict[str, Any]:
+        cname = str(candidate_name or "").strip()
+        if not cname:
+            raise ValueError("Candidate name is required")
+        resolved_asset: Path | None = None
+        if asset_path is not None and str(asset_path).strip():
+            resolved_asset = _validate_asset_path(str(asset_path))
+        meta = str(summary or "").strip() or "MCP Agent 提交的新候选模型"
+
+        with self._lock:
+            sid = self._resolve_stage_locked(stage_id)
+            st = self.stages[sid]
+            for sn in st["snapshots"]:
+                sn["active"] = False
+            snap: dict[str, Any] = {
+                "id": f"mcp_{uuid.uuid4().hex[:5]}",
+                "name": cname,
+                "meta": meta,
+                "created_at": now_iso(),
+                "active": True,
+            }
+            if resolved_asset is not None:
+                snap["asset_path"] = str(resolved_asset)
+                st["asset_path"] = str(resolved_asset)
+            elif st.get("asset_path"):
+                snap["asset_path"] = str(st["asset_path"])
+            st["snapshots"].insert(0, snap)
+            st["status"] = "pending"
+            st["status_text"] = "待人工签收"
+            self._save_persisted()
+            snap_copy = dict(snap)
+            stage_asset_path = st["asset_path"]
+
+        self.add_log("MCP-SUBMIT", f"外部 Agent 提交新候选：{cname} — {meta}")
+        self.broadcast("state", self.snapshot_state())
+        return {
+            "ok": True,
+            "stage_id": sid,
+            "candidate": cname,
+            "snapshot": snap_copy,
+            "asset_path": stage_asset_path,
+        }
 
     def delete_ticket(self, stage_id: str, ticket_id: str) -> bool:
         with self._lock:
@@ -716,18 +1211,27 @@ class StudioStateManager:
 
     def start_blender_preview(
         self,
-        stage_id: str,
+        stage_id: str | None = None,
         input_path: str = "",
         res: int = 512,
         samples: int = 12,
         sync: bool = False,
+        *,
+        fallback_stage_asset: bool = False,
     ) -> dict[str, Any]:
+        with self._lock:
+            sid = self._resolve_stage_locked(stage_id)
+            cleaned_input = str(input_path or "").strip()
+            if not cleaned_input and fallback_stage_asset:
+                cleaned_input = str(self.stages[sid].get("asset_path") or "").strip()
+        res_i = _check_int_param("res", res, min_val=256, max_val=1024)
+        samples_i = _check_int_param("samples", samples, min_val=4, max_val=64)
+        resolved_input: Path | None = _validate_asset_path(cleaned_input) if cleaned_input else None
+
         blender_path = require_blender(self.blender_exe)
-        run_id = f"render_{stage_id}_{uuid.uuid4().hex[:6]}"
+        run_id = f"render_{sid}_{uuid.uuid4().hex[:6]}"
         out_dir = self.workspace_dir / "renders" / run_id
         out_dir.mkdir(parents=True, exist_ok=True)
-        res = max(256, min(1024, int(res)))
-        samples = max(4, min(64, int(samples)))
 
         cmd = [
             blender_path,
@@ -743,31 +1247,29 @@ class StudioStateManager:
             "--out",
             str(out_dir),
             "--res",
-            str(res),
+            str(res_i),
             "--samples",
-            str(samples),
+            str(samples_i),
         ]
-        if input_path.strip():
-            cmd.extend(["--input", input_path.strip()])
+        if resolved_input is not None:
+            cmd.extend(["--input", str(resolved_input)])
 
-        job = {
+        job: dict[str, Any] = {
             "id": run_id,
             "kind": "blender_preview",
-            "stage_id": stage_id,
+            "stage_id": sid,
             "status": "running",
+            "input_path": str(resolved_input) if resolved_input is not None else "",
+            "work_dir": str(out_dir),
             "started_at": now_iso(),
             "finished_at": None,
+            "progress": {"phase": "running", "res": res_i, "samples": samples_i},
             "result": None,
+            "error": None,
+            "log_tail": [],
         }
-        with self._lock:
-            self.jobs[run_id] = job
-            if input_path.strip() and stage_id in self.stages:
-                self.stages[stage_id]["asset_path"] = input_path.strip()
 
-        def _worker() -> dict[str, Any]:
-            source_label = Path(input_path).name if input_path.strip() else "内置开源 Demo 3D 网格"
-            self.add_log("BLENDER", f"[{run_id}] 启动无头 Blender 渲染 ({source_label}, {res}px, {samples} spp)...")
-            self.broadcast("state", self.snapshot_state())
+        try:
             proc = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -775,16 +1277,39 @@ class StudioStateManager:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
+                **_popen_session_kwargs(),
             )
+        except Exception as exc:
+            job["status"] = "failed"
+            job["finished_at"] = now_iso()
+            job["progress"] = {"phase": "failed", "res": res_i, "samples": samples_i}
+            job["error"] = str(exc)[:600]
             with self._lock:
-                self._active_procs[run_id] = proc
+                self.jobs[run_id] = job
+            self.add_log("ERROR", f"[{run_id}] 启动无头 Blender 渲染进程失败: {exc}")
+            self.broadcast("state", self.snapshot_state())
+            raise
 
+        with self._lock:
+            self.jobs[run_id] = job
+            self._active_procs[run_id] = proc
+            if resolved_input is not None and sid in self.stages:
+                self.stages[sid]["asset_path"] = str(resolved_input)
+            initial_job_copy = self._sanitize_job(job)
+
+        source_label = resolved_input.name if resolved_input is not None else "内置开源 Demo 3D 网格"
+        self.add_log("BLENDER", f"[{run_id}] 启动无头 Blender 渲染 ({source_label}, {res_i}px, {samples_i} spp)...")
+        self.broadcast("state", self.snapshot_state())
+
+        def _worker() -> dict[str, Any]:
             assert proc.stdout is not None
             try:
                 for raw in proc.stdout:
                     line = raw.strip()
                     if not line:
                         continue
+                    with self._lock:
+                        _append_job_log_locked(job, line)
                     if any(tok in line for tok in ("Saved:", "Error", "Traceback", "Cycles", "Blender ")):
                         self.add_log("BLENDER", line[:240])
             finally:
@@ -793,6 +1318,16 @@ class StudioStateManager:
             rc = proc.wait()
             with self._lock:
                 self._active_procs.pop(run_id, None)
+                was_cancelled = job.get("status") == "cancelled"
+
+            if was_cancelled:
+                with self._lock:
+                    if not job.get("finished_at"):
+                        job["finished_at"] = now_iso()
+                    job["progress"] = {"phase": "cancelled", "res": res_i, "samples": samples_i}
+                    cancelled_copy = self._sanitize_job(job)
+                self.broadcast("state", self.snapshot_state())
+                return cancelled_copy
 
             report_file = out_dir / "preview_report.json"
             if rc == 0 and report_file.is_file():
@@ -817,10 +1352,10 @@ class StudioStateManager:
                     self.blender_info["cycles_device"] = report.get("cycles_device", self.blender_info.get("cycles_device"))
                     self.blender_info["probed"] = True
                     self.blender_info["last_probe_at"] = now_iso()
-                    if stage_id in self.stages:
-                        self.stages[stage_id]["latest_render"] = render_bundle
+                    if sid in self.stages:
+                        self.stages[sid]["latest_render"] = render_bundle
                         s = report.get("summary", {})
-                        self.stages[stage_id]["metrics"] = [
+                        self.stages[sid]["metrics"] = [
                             {"label": "无头实测面数", "val": f"{s.get('face_count', 0):,}", "ref": f"{s.get('mesh_count', 0)} 部件", "ok": True},
                             {"label": "四边面率", "val": f"{s.get('quad_pct', 0)}%", "ref": "≥ 95.0%", "ok": s.get("quad_pct", 0) >= 95.0},
                             {"label": "非流形边", "val": str(s.get("non_manifold_edges", 0)), "ref": "目标 0", "ok": s.get("non_manifold_edges", 0) == 0},
@@ -828,19 +1363,24 @@ class StudioStateManager:
                         ]
                     job["status"] = "completed"
                     job["finished_at"] = now_iso()
+                    job["progress"] = {"phase": "completed", "res": res_i, "samples": samples_i}
                     job["result"] = render_bundle
+                    job["error"] = None
                     self._save_persisted()
                 self.add_log(
                     "BLENDER",
                     f"[{run_id}] 无头渲染完成（{report.get('elapsed_seconds')}s · {report.get('summary', {}).get('face_count', 0)} 面 · {report.get('cycles_device')}），3 张实拍图已回传视口",
                 )
-                self.broadcast("render_complete", {"stage_id": stage_id, "render": render_bundle})
+                self.broadcast("render_complete", {"stage_id": sid, "render": render_bundle})
                 self.broadcast("state", self.snapshot_state())
                 return render_bundle
 
             with self._lock:
-                job["status"] = "failed"
-                job["finished_at"] = now_iso()
+                if job.get("status") != "cancelled":
+                    job["status"] = "failed"
+                    job["finished_at"] = now_iso()
+                    job["progress"] = {"phase": "failed", "res": res_i, "samples": samples_i}
+                    job["error"] = f"Blender render failed with exit code {rc}"
             self.add_log("ERROR", f"[{run_id}] 无头 Blender 渲染退出码 {rc}")
             self.broadcast("state", self.snapshot_state())
             raise RuntimeError(f"Blender render failed with exit code {rc}")
@@ -848,20 +1388,460 @@ class StudioStateManager:
         if sync:
             return _worker()
         threading.Thread(target=lambda: _safe_run(_worker), daemon=True).start()
-        return job
+        return initial_job_copy
 
-    def start_triage(self, stage_id: str, input_path: str) -> dict[str, Any]:
-        if not input_path or not Path(input_path).is_file():
-            raise FileNotFoundError("Please provide an existing .blend or .glb asset path for triage")
-        run_id = f"triage_{uuid.uuid4().hex[:6]}"
+    def start_triage(
+        self,
+        stage_id: str | None = None,
+        input_path: str = "",
+        *,
+        sync: bool = True,
+    ) -> dict[str, Any]:
+        with self._lock:
+            sid = self._resolve_stage_locked(stage_id)
+            raw_input = str(input_path or "").strip() or str(self.stages[sid].get("asset_path") or "").strip()
+        resolved_input = _validate_asset_path(raw_input)
+
+        run_id = f"triage_{sid}_{uuid.uuid4().hex[:6]}"
         out_dir = self.workspace_dir / "triage" / run_id
         out_dir.mkdir(parents=True, exist_ok=True)
-        self.add_log("TRIAGE", f"正在调用无头 Blender 对 {Path(input_path).name} 执行逐件拓扑分类...")
-        profile = triage_asset(input_path, out_dir, blender_exe=self.blender_exe)
-        tags = profile.get("asset_tags", [])
-        self.add_log("TRIAGE", f"分类完成：标签={tags}，推荐管线={profile.get('recommended_route', 'default')}")
+
+        job: dict[str, Any] = {
+            "id": run_id,
+            "kind": "triage",
+            "stage_id": sid,
+            "status": "running",
+            "input_path": str(resolved_input),
+            "work_dir": str(out_dir),
+            "started_at": now_iso(),
+            "finished_at": None,
+            "progress": {"phase": "running"},
+            "result": None,
+            "error": None,
+            "log_tail": [],
+        }
+        with self._lock:
+            self.jobs[run_id] = job
+            initial_job_copy = self._sanitize_job(job)
+
+        def _worker() -> dict[str, Any]:
+            self.add_log("TRIAGE", f"[{run_id}] 正在调用无头 Blender 对 {resolved_input.name} 执行逐件拓扑分类...")
+            self.broadcast("state", self.snapshot_state())
+            try:
+                profile = triage_asset(resolved_input, out_dir, blender_exe=self.blender_exe)
+                summary = _summarize_triage_profile(
+                    profile,
+                    run_id=run_id,
+                    input_path=str(resolved_input),
+                    work_dir=out_dir,
+                )
+                with self._lock:
+                    if sid in self.stages:
+                        self.stages[sid]["latest_triage"] = summary
+                    job["status"] = "completed"
+                    job["finished_at"] = now_iso()
+                    job["progress"] = {"phase": "completed", "mesh_count": summary["mesh_count"]}
+                    job["result"] = summary
+                    job["error"] = None
+                    self._save_persisted()
+                    job_copy = self._sanitize_job(job)
+                self.add_log(
+                    "TRIAGE",
+                    f"[{run_id}] 分类完成：{summary['mesh_count']} 部件 · 标签={summary['asset_tags']} · 推荐路线={summary['recommended_retopo_route']}",
+                )
+                self.broadcast("state", self.snapshot_state())
+                return {"job": job_copy, "profile": profile}
+            except Exception as exc:
+                with self._lock:
+                    if job.get("status") != "cancelled":
+                        job["status"] = "failed"
+                        job["finished_at"] = now_iso()
+                        job["progress"] = {"phase": "failed"}
+                        job["error"] = str(exc)[:600]
+                self.add_log("ERROR", f"[{run_id}] 资产分类失败: {exc}")
+                self.broadcast("state", self.snapshot_state())
+                raise
+
+        if sync:
+            return _worker()
+        threading.Thread(target=lambda: _safe_run(_worker), daemon=True).start()
+        return initial_job_copy
+
+    def _inspect_retopo_progress_safe(self, work_dir: Path, max_iters: int) -> dict[str, Any] | None:
+        try:
+            progress = inspect_retopo_progress(work_dir, max_iters)
+            return progress if isinstance(progress, dict) else None
+        except Exception:
+            return None
+
+    _RETOPO_NON_TERMINAL_PHASES = frozenset({"queued", "initializing", "baseline_ready", "running_iteration"})
+
+    def _apply_retopo_progress_locked(self, job: dict[str, Any], progress: dict[str, Any]) -> None:
+        merged = copy.deepcopy(progress)
+        status_val = job.get("status")
+        phase_val = str(merged.get("phase") or "")
+        result_obj = job.get("result")
+        res_status = (
+            result_obj["status"].strip()
+            if isinstance(result_obj, dict) and isinstance(result_obj.get("status"), str)
+            else ""
+        )
+        if status_val == "cancelled":
+            merged["phase"] = "cancelled"
+        elif status_val == "completed":
+            if res_status == "dry_run":
+                merged["phase"] = "dry_run"
+            elif phase_val in self._RETOPO_NON_TERMINAL_PHASES or not phase_val:
+                merged["phase"] = res_status or "completed"
+        elif status_val == "failed":
+            if phase_val in self._RETOPO_NON_TERMINAL_PHASES or not phase_val:
+                merged["phase"] = res_status or "failed"
+        job["progress"] = merged
+
+    def _finalize_retopo_job(
+        self,
+        run_id: str,
+        job: dict[str, Any],
+        work_dir: Path,
+        max_iters: int,
+        rc: int,
+        captured_lines: list[str],
+    ) -> None:
+        parsed_result: dict[str, Any] | None = None
+        for candidate_name in ("delivery_scorecard.json", "failure_report.json"):
+            report_path = work_dir / candidate_name
+            if report_path.is_file():
+                try:
+                    loaded = json.loads(report_path.read_text(encoding="utf-8-sig"))
+                    if isinstance(loaded, dict):
+                        parsed_result = loaded
+                        break
+                except (OSError, json.JSONDecodeError):
+                    pass
+        if parsed_result is None:
+            parsed_result = _extract_json_from_text("\n".join(captured_lines))
+
+        refreshed_progress = self._inspect_retopo_progress_safe(work_dir, max_iters)
+        res_status = (
+            parsed_result["status"].strip()
+            if isinstance(parsed_result, dict) and isinstance(parsed_result.get("status"), str)
+            else ""
+        )
+
+        with self._lock:
+            was_cancelled = job.get("status") == "cancelled"
+            if was_cancelled:
+                if not job.get("finished_at"):
+                    job["finished_at"] = now_iso()
+                if refreshed_progress is not None:
+                    self._apply_retopo_progress_locked(job, refreshed_progress)
+                else:
+                    job["progress"]["phase"] = "cancelled"
+            elif rc == 0:
+                job["status"] = "completed"
+                job["finished_at"] = now_iso()
+                job["result"] = parsed_result
+                job["error"] = None
+                if refreshed_progress is not None:
+                    self._apply_retopo_progress_locked(job, refreshed_progress)
+                else:
+                    job["progress"]["phase"] = res_status or "completed"
+            else:
+                job["status"] = "failed"
+                job["finished_at"] = now_iso()
+                job["result"] = parsed_result
+                if isinstance(parsed_result, dict) and parsed_result.get("reason"):
+                    job["error"] = str(parsed_result["reason"])[:600]
+                elif job["log_tail"]:
+                    job["error"] = " | ".join(job["log_tail"][-3:])[:600]
+                else:
+                    job["error"] = f"Retopo subprocess exited with code {rc}"
+                if refreshed_progress is not None:
+                    self._apply_retopo_progress_locked(job, refreshed_progress)
+                else:
+                    job["progress"]["phase"] = res_status or "failed"
+            final_status = job["status"]
+
+        if final_status == "cancelled":
+            self.add_log("RETOPO", f"[{run_id}] 重拓扑任务已中止")
+        elif final_status == "completed":
+            self.add_log("RETOPO", f"[{run_id}] 重拓扑子进程完成（status={res_status or 'completed'}）")
+        else:
+            self.add_log("ERROR", f"[{run_id}] 重拓扑子进程失败（exit={rc}）")
+
+    def start_retopo(
+        self,
+        stage_id: str | None = None,
+        input_path: str = "",
+        *,
+        max_iters: int = 5,
+        min_faces: int | None = None,
+        max_faces: int | None = None,
+        min_quad_ratio: float | None = None,
+        min_valence4_ratio: float | None = None,
+        pymeshlab_operation: str | None = None,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        with self._lock:
+            sid = self._resolve_stage_locked(stage_id)
+            raw_input = str(input_path or "").strip() or str(self.stages[sid].get("asset_path") or "").strip()
+        resolved_input = _validate_asset_path(raw_input)
+
+        max_iters_i = _check_int_param("max_iters", max_iters, min_val=1, max_val=12)
+        min_faces_i = _check_int_param("min_faces", min_faces, min_val=1) if min_faces is not None else None
+        max_faces_i = _check_int_param("max_faces", max_faces, min_val=1) if max_faces is not None else None
+        eff_min = min_faces_i if min_faces_i is not None else DEFAULT_RETOPO_MIN_FACES
+        eff_max = max_faces_i if max_faces_i is not None else DEFAULT_RETOPO_MAX_FACES
+        if eff_min > eff_max:
+            raise ValueError(f"Effective min_faces ({eff_min}) cannot exceed max_faces ({eff_max})")
+        min_quad_f = _check_ratio_param("min_quad_ratio", min_quad_ratio) if min_quad_ratio is not None else None
+        min_val4_f = (
+            _check_ratio_param("min_valence4_ratio", min_valence4_ratio)
+            if min_valence4_ratio is not None
+            else None
+        )
+        pymeshlab_op: str | None = None
+        if pymeshlab_operation is not None:
+            if not isinstance(pymeshlab_operation, str) or pymeshlab_operation.strip() not in ALLOWED_PYMESHLAB_OPERATIONS:
+                allowed_ops = ", ".join(sorted(ALLOWED_PYMESHLAB_OPERATIONS))
+                raise ValueError(
+                    f"Invalid pymeshlab_operation '{pymeshlab_operation}'. Expected one of: {allowed_ops}"
+                )
+            pymeshlab_op = pymeshlab_operation.strip()
+        if not isinstance(dry_run, bool):
+            raise ValueError("Parameter 'dry_run' must be a boolean")
+
+        run_id = f"retopo_{sid}_{uuid.uuid4().hex[:6]}"
+        work_dir = self.workspace_dir / "retopo" / run_id
+        work_dir.mkdir(parents=True, exist_ok=True)
+        cmd = _build_retopo_cmd(
+            resolved_input,
+            work_dir,
+            max_iters=max_iters_i,
+            min_faces=min_faces_i,
+            max_faces=max_faces_i,
+            min_quad_ratio=min_quad_f,
+            min_valence4_ratio=min_val4_f,
+            pymeshlab_operation=pymeshlab_op,
+            dry_run=dry_run,
+        )
+
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUNBUFFERED"] = "1"
+        if self.blender_exe:
+            env["HELLO_3DNEKO_BLENDER_EXE"] = self.blender_exe
+
+        job: dict[str, Any] = {
+            "id": run_id,
+            "kind": "retopo",
+            "stage_id": sid,
+            "status": "running",
+            "input_path": str(resolved_input),
+            "work_dir": str(work_dir),
+            "max_iters": max_iters_i,
+            "dry_run": dry_run,
+            "started_at": now_iso(),
+            "finished_at": None,
+            "progress": {
+                "phase": "queued",
+                "current_iter": 0,
+                "completed_iters": 0,
+                "max_iters": max_iters_i,
+                "latest_strategy": "",
+                "best_score": None,
+                "attempts": [],
+            },
+            "result": None,
+            "error": None,
+            "log_tail": [],
+        }
+
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(REPO_ROOT),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                **_popen_session_kwargs(),
+            )
+        except Exception as exc:
+            job["status"] = "failed"
+            job["finished_at"] = now_iso()
+            job["progress"]["phase"] = "failed"
+            job["error"] = str(exc)[:600]
+            with self._lock:
+                self.jobs[run_id] = job
+            self.add_log("ERROR", f"[{run_id}] 启动重拓扑子进程失败: {exc}")
+            self.broadcast("state", self.snapshot_state())
+            raise
+
+        with self._lock:
+            self.jobs[run_id] = job
+            self._active_procs[run_id] = proc
+            initial_copy = self._sanitize_job(job)
+
+        mode_label = "dry-run" if dry_run else f"max_iters={max_iters_i}"
+        self.add_log("RETOPO", f"[{run_id}] 启动受控重拓扑子进程 ({resolved_input.name}, {mode_label})...")
         self.broadcast("state", self.snapshot_state())
-        return profile
+
+        def _stream_retopo() -> None:
+            captured_lines: list[str] = []
+            try:
+                assert proc.stdout is not None
+                try:
+                    for raw in proc.stdout:
+                        line = raw.rstrip("\r\n")
+                        if len(captured_lines) < 4000:
+                            captured_lines.append(line)
+                        stripped = line.strip()
+                        if not stripped:
+                            continue
+                        with self._lock:
+                            _append_job_log_locked(job, line)
+                        if stripped not in ("{", "}", "[", "]", "},", "],"):
+                            self.add_log("RETOPO", f"[{run_id}] {stripped[:240]}")
+                finally:
+                    proc.stdout.close()
+
+                rc = proc.wait()
+                with self._lock:
+                    self._active_procs.pop(run_id, None)
+                self._finalize_retopo_job(run_id, job, work_dir, max_iters_i, rc, captured_lines)
+            except Exception as exc:
+                with self._lock:
+                    self._active_procs.pop(run_id, None)
+                    if job.get("status") != "cancelled":
+                        job["status"] = "failed"
+                        job["finished_at"] = now_iso()
+                        job["progress"]["phase"] = "failed"
+                        job["error"] = str(exc)[:600]
+                self.add_log("ERROR", f"[{run_id}] 重拓扑监控线程异常: {exc}")
+            self.broadcast("state", self.snapshot_state())
+
+        threading.Thread(target=_stream_retopo, daemon=True).start()
+        return initial_copy
+
+    def get_job_status(
+        self,
+        job_id: str | None = None,
+        *,
+        kind: str | None = None,
+        status: str | None = None,
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        if job_id is not None:
+            jid = str(job_id).strip()
+            with self._lock:
+                job = self.jobs.get(jid)
+                if job is None:
+                    raise KeyError(f"Job not found: {jid}")
+                kind_val = job.get("kind")
+                work_dir_str = str(job.get("work_dir") or "").strip()
+                max_iters_val = int((job.get("progress") or {}).get("max_iters") or job.get("max_iters") or 5)
+            if kind_val == "retopo" and work_dir_str:
+                progress = self._inspect_retopo_progress_safe(Path(work_dir_str), max_iters_val)
+                if progress is not None:
+                    with self._lock:
+                        if jid in self.jobs:
+                            self._apply_retopo_progress_locked(self.jobs[jid], progress)
+            with self._lock:
+                return {"job": self._sanitize_job(self.jobs[jid])}
+
+        limit_i = _check_int_param("limit", limit, min_val=1, max_val=50)
+        kind_filter = str(kind).strip() if kind is not None and str(kind).strip() else None
+        status_filter = str(status).strip() if status is not None and str(status).strip() else None
+
+        retopo_targets: list[tuple[str, Path, int]] = []
+        with self._lock:
+            matched_ids: list[str] = []
+            for jid, job in self.jobs.items():
+                if kind_filter is not None and job.get("kind") != kind_filter:
+                    continue
+                if status_filter is not None and job.get("status") != status_filter:
+                    continue
+                matched_ids.append(jid)
+            selected_ids = matched_ids[-limit_i:]
+            for jid in selected_ids:
+                job = self.jobs[jid]
+                if job.get("kind") == "retopo" and job.get("work_dir"):
+                    max_iters_val = int((job.get("progress") or {}).get("max_iters") or job.get("max_iters") or 5)
+                    retopo_targets.append((jid, Path(str(job["work_dir"])), max_iters_val))
+
+        refreshed: list[tuple[str, dict[str, Any]]] = []
+        for jid, wdir, max_iters_val in retopo_targets:
+            progress = self._inspect_retopo_progress_safe(wdir, max_iters_val)
+            if progress is not None:
+                refreshed.append((jid, progress))
+
+        with self._lock:
+            for jid, progress in refreshed:
+                if jid in self.jobs:
+                    self._apply_retopo_progress_locked(self.jobs[jid], progress)
+            items = [self._sanitize_job(self.jobs[jid]) for jid in selected_ids if jid in self.jobs]
+        return {"count": len(items), "jobs": items}
+
+    def pull_dispatch(
+        self,
+        stage_id: str | None = None,
+        job_id: str | None = None,
+        *,
+        ack: bool = False,
+    ) -> dict[str, Any]:
+        raw_sid = str(stage_id).strip() if stage_id is not None and str(stage_id).strip() else None
+        jid = str(job_id).strip() if job_id is not None and str(job_id).strip() else None
+
+        with self._lock:
+            sid = self._resolve_stage_locked(raw_sid) if raw_sid is not None else None
+
+            matched: list[dict[str, Any]] = []
+            kept: list[dict[str, Any]] = []
+            for item in self.mcp_queue:
+                item_jid = item.get("job_id")
+                item_stage = (item.get("payload") or {}).get("stage_id") or item.get("stage_id")
+                is_match = True
+                if jid is not None and item_jid != jid:
+                    is_match = False
+                if sid is not None and item_stage != sid:
+                    is_match = False
+                if is_match:
+                    matched.append(copy.deepcopy(item))
+                else:
+                    kept.append(item)
+
+            claimed_ids: list[str] = []
+            if ack and matched:
+                self.mcp_queue = kept
+                claimed_at = now_iso()
+                for item in matched:
+                    item_jid = item.get("job_id")
+                    if item_jid and item_jid in self.jobs:
+                        target_job = self.jobs[item_jid]
+                        if target_job.get("status") == "waiting_mcp_consumer":
+                            target_job["status"] = "claimed"
+                            if isinstance(target_job.get("progress"), dict):
+                                target_job["progress"]["phase"] = "claimed"
+                        target_job["claimed_at"] = claimed_at
+                        claimed_ids.append(str(item_jid))
+            remaining = len(self.mcp_queue)
+
+        if ack and matched:
+            self.add_log(
+                "MCP",
+                f"外部 Agent 已认领 {len(matched)} 条 MCP 派单（jobs={', '.join(claimed_ids) or '-'}，剩余队列={remaining}）",
+            )
+            self.broadcast("state", self.snapshot_state())
+
+        return {
+            "acked": bool(ack),
+            "count": len(matched),
+            "remaining": remaining,
+            "items": matched,
+        }
 
     # --- Real BYOA Agent Dispatcher ---
     def build_task_pack(self, stage_id: str, instruction: str = "") -> tuple[str, dict[str, Any]]:
@@ -919,7 +1899,7 @@ class StudioStateManager:
 
         prompt_text, payload = self.build_task_pack(stage_id, instruction=instruction)
         job_id = f"agent_{ag['id']}_{uuid.uuid4().hex[:6]}"
-        job = {
+        job: dict[str, Any] = {
             "id": job_id,
             "kind": f"agent_{ag['kind']}",
             "agent_id": ag["id"],
@@ -927,8 +1907,14 @@ class StudioStateManager:
             "stage_id": stage_id,
             "mode": mode,
             "status": "queued",
+            "input_path": str(payload.get("asset_path") or ""),
+            "work_dir": str(self.workspace_dir),
             "started_at": now_iso(),
             "finished_at": None,
+            "progress": {"phase": "queued"},
+            "result": None,
+            "error": None,
+            "log_tail": [],
         }
         with self._lock:
             self.jobs[job_id] = job
@@ -937,20 +1923,24 @@ class StudioStateManager:
             with self._lock:
                 self.mcp_queue.append({"job_id": job_id, "prompt": prompt_text, "payload": payload})
                 job["status"] = "waiting_mcp_consumer"
+                job["progress"]["phase"] = "waiting_mcp_consumer"
+                job_copy = self._sanitize_job(job)
             self.add_log(
                 "MCP",
                 f"[{job_id}] 已将 {len(payload['visual_tickets'])} 条视觉工单推入 MCP 队列，等待外部 Agent 调用 studio_list_tickets / studio_pull_dispatch",
             )
             self.broadcast("state", self.snapshot_state())
-            return {"job": job, "prompt": prompt_text, "payload": payload}
+            return {"job": job_copy, "prompt": prompt_text, "payload": payload}
 
         if ag["kind"] == "manual":
             with self._lock:
                 job["status"] = "ready_for_copy"
+                job["progress"]["phase"] = "ready_for_copy"
                 job["finished_at"] = now_iso()
+                job_copy = self._sanitize_job(job)
             self.add_log("PACK", f"[{job_id}] 已生成零密钥任务接力包（{len(payload['visual_tickets'])} 条工单）")
             self.broadcast("state", self.snapshot_state())
-            return {"job": job, "prompt": prompt_text, "payload": payload}
+            return {"job": job_copy, "prompt": prompt_text, "payload": payload}
 
         # CLI Agent execution
         raw_cmd = str(ag.get("command", "")).strip()
@@ -960,13 +1950,16 @@ class StudioStateManager:
 
         exe = shutil.which(tokens[0]) or (tokens[0] if Path(tokens[0]).is_file() else "")
         if not exe:
+            msg = f"未在本机 PATH 中找到命令 `{tokens[0]}`，请先安装或切换到其他 Agent"
             with self._lock:
                 job["status"] = "unavailable"
+                job["progress"]["phase"] = "unavailable"
+                job["error"] = msg
                 job["finished_at"] = now_iso()
-            msg = f"未在本机 PATH 中找到命令 `{tokens[0]}`，请先安装或切换到其他 Agent"
+                job_copy = self._sanitize_job(job)
             self.add_log("WARN", msg)
             self.broadcast("state", self.snapshot_state())
-            return {"job": job, "error": msg, "prompt": prompt_text, "payload": payload}
+            return {"job": job_copy, "error": msg, "prompt": prompt_text, "payload": payload}
 
         uses_placeholder = any("{prompt}" in tok for tok in tokens[1:])
         argv = self._inject_model_flag(ag["id"], [exe] + [tok.replace("{prompt}", prompt_text) for tok in tokens[1:]])
@@ -974,17 +1967,21 @@ class StudioStateManager:
         if mode != "live":
             with self._lock:
                 job["status"] = "dry_run_ok"
+                job["progress"]["phase"] = "dry_run_ok"
                 job["finished_at"] = now_iso()
+                job_copy = self._sanitize_job(job)
             self.add_log(
                 "DRYRUN",
                 f"[{job_id}] 通道校验通过：{ag['name']} ({_sanitize_exe_label(exe)}) 已就绪；切换「实机执行」即可真正拉起流式运行",
             )
             self.broadcast("state", self.snapshot_state())
-            return {"job": job, "prompt": prompt_text, "payload": payload}
+            return {"job": job_copy, "prompt": prompt_text, "payload": payload}
 
         # Real streaming CLI execution
         with self._lock:
             job["status"] = "running"
+            job["progress"]["phase"] = "running"
+            job_copy = self._sanitize_job(job)
 
         def _run_cli() -> None:
             self.add_log("AGENT", f"[{job_id}] 正在启动真实 Agent 子进程：{ag['name']} ({_sanitize_exe_label(exe)})...")
@@ -999,6 +1996,7 @@ class StudioStateManager:
                     text=True,
                     encoding="utf-8",
                     errors="replace",
+                    **_popen_session_kwargs(),
                 )
                 with self._lock:
                     self._active_procs[job_id] = proc
@@ -1010,25 +2008,35 @@ class StudioStateManager:
                     for raw in proc.stdout:
                         line = raw.rstrip()
                         if line:
+                            with self._lock:
+                                _append_job_log_locked(job, line)
                             self.add_log(ag["name"][:10].upper(), line[:300])
                 finally:
                     proc.stdout.close()
                 rc = proc.wait()
                 with self._lock:
                     self._active_procs.pop(job_id, None)
-                    job["status"] = "completed" if rc == 0 else f"exited_{rc}"
-                    job["finished_at"] = now_iso()
+                    if job.get("status") != "cancelled":
+                        final_st = "completed" if rc == 0 else f"exited_{rc}"
+                        job["status"] = final_st
+                        job["progress"]["phase"] = final_st
+                        job["finished_at"] = now_iso()
+                        if rc != 0:
+                            job["error"] = f"Agent CLI exited with code {rc}"
                 self.add_log("AGENT", f"[{job_id}] {ag['name']} 执行结束（exit={rc}）")
             except Exception as exc:
                 with self._lock:
                     self._active_procs.pop(job_id, None)
-                    job["status"] = "failed"
-                    job["finished_at"] = now_iso()
+                    if job.get("status") != "cancelled":
+                        job["status"] = "failed"
+                        job["progress"]["phase"] = "failed"
+                        job["error"] = str(exc)[:600]
+                        job["finished_at"] = now_iso()
                 self.add_log("ERROR", f"[{job_id}] 启动 {ag['name']} 失败: {exc}")
             self.broadcast("state", self.snapshot_state())
 
         threading.Thread(target=_run_cli, daemon=True).start()
-        return {"job": job, "prompt": prompt_text, "payload": payload}
+        return {"job": job_copy, "prompt": prompt_text, "payload": payload}
 
     def ping_agent(self, agent_id: str | None = None, message: str = "") -> dict[str, Any]:
         target_id = agent_id or self.active_agent
@@ -1042,7 +2050,7 @@ class StudioStateManager:
         if ag["kind"] == "mcp":
             rpc = self.handle_mcp_rpc({"jsonrpc": "2.0", "id": "ping", "method": "tools/list", "params": {}})
             latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-            tools = rpc.get("result", {}).get("tools", [])
+            tools = (rpc or {}).get("result", {}).get("tools", [])
             res = {
                 "ok": True,
                 "agent_id": ag["id"],
@@ -1123,145 +2131,26 @@ class StudioStateManager:
             proc = self._active_procs.pop(job_id, None)
             if proc is None:
                 return False
-            proc.terminate()
+            poll_fn = getattr(proc, "poll", None)
+            if callable(poll_fn) and poll_fn() is not None:
+                return False
             if job_id in self.jobs:
-                self.jobs[job_id]["status"] = "cancelled"
-                self.jobs[job_id]["finished_at"] = now_iso()
+                job = self.jobs[job_id]
+                job["status"] = "cancelled"
+                job["finished_at"] = now_iso()
+                progress = job.get("progress")
+                if isinstance(progress, dict):
+                    progress["phase"] = "cancelled"
+                else:
+                    job["progress"] = {"phase": "cancelled"}
+        _terminate_process_tree(proc)
         self.add_log("CANCEL", f"已中止运行中的任务：{job_id}")
         self.broadcast("state", self.snapshot_state())
         return True
 
     # --- Built-in MCP JSON-RPC 2.0 Handler ---
-    def handle_mcp_rpc(self, body: dict[str, Any]) -> dict[str, Any]:
-        req_id = body.get("id")
-        method = body.get("method", "")
-        params = body.get("params") or {}
-
-        if method == "initialize":
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "protocolVersion": "2024-11-05",
-                    "serverInfo": {"name": "hello-3dneko-studio", "version": "1.0.0"},
-                    "capabilities": {"tools": {}},
-                },
-            }
-
-        if method == "tools/list":
-            tools = [
-                {
-                    "name": "studio_get_state",
-                    "description": "Read current Hello 3DNeko Studio stage, active agent, headless Blender status, and visual metrics.",
-                    "inputSchema": {"type": "object", "properties": {}},
-                },
-                {
-                    "name": "studio_list_tickets",
-                    "description": "List visual pin tickets created by the user on the Studio viewport.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {"stage_id": {"type": "string", "description": "Optional stage id (s1..s4)"}},
-                    },
-                },
-                {
-                    "name": "studio_add_log",
-                    "description": "Push a live progress message into the Studio UI stream panel.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "tag": {"type": "string"},
-                            "message": {"type": "string"},
-                        },
-                        "required": ["message"],
-                    },
-                },
-                {
-                    "name": "studio_trigger_blender_preview",
-                    "description": "Run headless Blender to inspect and render front/3-4/back previews into the Studio stage.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "stage_id": {"type": "string"},
-                            "input_path": {"type": "string"},
-                            "res": {"type": "integer"},
-                            "samples": {"type": "integer"},
-                        },
-                    },
-                },
-                {
-                    "name": "studio_submit_candidate",
-                    "description": "Register a newly produced candidate model path/summary and wake the Studio approval gate.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "stage_id": {"type": "string"},
-                            "candidate_name": {"type": "string"},
-                            "summary": {"type": "string"},
-                        },
-                        "required": ["candidate_name"],
-                    },
-                },
-            ]
-            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": tools}}
-
-        if method == "tools/call":
-            tool_name = params.get("name", "")
-            args = params.get("arguments") or {}
-            try:
-                if tool_name == "studio_get_state":
-                    data = self.snapshot_state()
-                elif tool_name == "studio_list_tickets":
-                    sid = args.get("stage_id") or self.active_stage
-                    data = {"stage_id": sid, "tickets": self.stages[sid]["tickets"], "mcp_queue": self.mcp_queue}
-                elif tool_name == "studio_add_log":
-                    data = self.add_log(str(args.get("tag") or "MCP-AGENT"), str(args["message"]))
-                elif tool_name == "studio_trigger_blender_preview":
-                    sid = str(args.get("stage_id") or self.active_stage)
-                    data = self.start_blender_preview(
-                        stage_id=sid,
-                        input_path=str(args.get("input_path", "")),
-                        res=int(args.get("res", 512)),
-                        samples=int(args.get("samples", 12)),
-                        sync=True,
-                    )
-                elif tool_name == "studio_submit_candidate":
-                    sid = str(args.get("stage_id") or self.active_stage)
-                    cname = str(args["candidate_name"])
-                    summary = str(args.get("summary") or "MCP Agent 提交的新候选模型")
-                    with self._lock:
-                        st = self.stages[sid]
-                        for sn in st["snapshots"]:
-                            sn["active"] = False
-                        st["snapshots"].insert(0, {"id": f"mcp_{uuid.uuid4().hex[:5]}", "name": cname, "meta": summary, "active": True})
-                        st["status"] = "pending"
-                        st["status_text"] = "待人工签收"
-                        self._save_persisted()
-                    self.add_log("MCP-SUBMIT", f"外部 Agent 提交新候选：{cname} — {summary}")
-                    self.broadcast("state", self.snapshot_state())
-                    data = {"ok": True, "stage_id": sid, "candidate": cname}
-                else:
-                    return {
-                        "jsonrpc": "2.0",
-                        "id": req_id,
-                        "error": {"code": -32601, "message": f"Unknown tool: {tool_name}"},
-                    }
-                return {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, indent=2)}]},
-                }
-            except Exception as exc:
-                return {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "error": {"code": -32000, "message": str(exc)},
-                }
-
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "error": {"code": -32601, "message": f"Unsupported MCP method: {method}"},
-        }
+    def handle_mcp_rpc(self, body: Any) -> dict[str, Any] | None:
+        return _dispatch_mcp_rpc(self, body)
 
 
 def _safe_run(fn) -> None:
@@ -1290,7 +2179,7 @@ def make_handler(manager: StudioStateManager):
             raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self._send_bytes(status, "application/json; charset=utf-8", raw)
 
-        def _read_json(self) -> dict[str, Any]:
+        def _read_json(self) -> Any:
             length = int(self.headers.get("Content-Length", "0") or "0")
             raw = self.rfile.read(length) if length > 0 else b"{}"
             return json.loads(raw.decode("utf-8")) if raw else {}
@@ -1360,11 +2249,25 @@ def make_handler(manager: StudioStateManager):
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             try:
-                body = self._read_json()
-
                 if path == "/mcp":
-                    self._send_json(HTTPStatus.OK, manager.handle_mcp_rpc(body))
+                    try:
+                        body = self._read_json()
+                    except json.JSONDecodeError as exc:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}},
+                        )
+                        return
+                    rpc_resp = manager.handle_mcp_rpc(body)
+                    if rpc_resp is None:
+                        self.send_response(HTTPStatus.NO_CONTENT)
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        return
+                    self._send_json(HTTPStatus.OK, rpc_resp)
                     return
+
+                body = self._read_json()
 
                 if path == "/api/stage/select":
                     self._send_json(HTTPStatus.OK, manager.select_stage(str(body.get("stage_id", ""))))
@@ -1447,8 +2350,9 @@ def make_handler(manager: StudioStateManager):
                     res = manager.start_triage(
                         stage_id=str(body.get("stage_id") or manager.active_stage),
                         input_path=str(body.get("input_path", "")),
+                        sync=True,
                     )
-                    self._send_json(HTTPStatus.OK, res)
+                    self._send_json(HTTPStatus.OK, res["profile"])
                     return
 
                 if path == "/api/dispatch":
