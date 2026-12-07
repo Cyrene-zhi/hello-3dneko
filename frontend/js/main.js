@@ -25,6 +25,7 @@ import {
 import { playHelloNekoSplash } from './modules/splash.js';
 import { initOnboarding } from './modules/onboarding.js';
 import { initTopbar } from './modules/topbar.js';
+import { initLeftRail, triggerBlenderRender } from './modules/left_rail.js';
 
 // Legacy v0.2 plugins (migrated into frontend/js/modules/ in upcoming commits)
 import '/static/glossary.js';
@@ -35,6 +36,7 @@ import '/static/node_graph.js';
 
 initOnboarding();
 initTopbar();
+initLeftRail();
 
 function renderPins() {
   const st = getStage();
@@ -174,48 +176,8 @@ StudioApp.openPinComposer = openPinComposer;
 // Temporary combined renderer (split into per-module files in upcoming commits)
 onRender((S, st) => {
   const ag = getAgent();
-  const bl = S.blender || {};
   const activeModel = (S.active_models && S.active_models[ag.id]) || '';
-  const stNames = t('stageNames');
   const statusNames = t('statusNames');
-
-  $('bl-exe').textContent = bl.executable_label || '-';
-  $('bl-ver').textContent = bl.version === 'pending_probe' ? t('blPendingProbe') : (bl.version || '-');
-  $('bl-dev').textContent = bl.cycles_device || '-';
-
-  // Left Rail
-  const stCountEl = $('left-stages-count');
-  if (stCountEl) stCountEl.textContent = String(Object.keys(S.stages).length);
-  $('left-stages').innerHTML = Object.values(S.stages).map((s) => {
-    const dotCls = (s.status === 'passed' || s.status === 'done') ? 'ok' : (s.status === 'blocked' || s.status === 'review' ? 'warn' : 'idle');
-    const stTxt = statusNames[s.status] || s.status_text;
-    const stLabel = (stNames && stNames[s.id]) ? stNames[s.id] : (s.label || '');
-    return `
-    <button type="button" data-lst="${s.id}" class="stage-row-btn ${s.id === S.active_stage ? 'active' : ''}">
-      <span class="stage-row-left">
-        <span class="stage-dot ${dotCls}"></span>
-        <span class="stage-row-code mono">${escHtml(s.short)}</span>
-        ${stLabel ? `<span class="stage-row-label">${escHtml(stLabel)}</span>` : ''}
-      </span>
-      <span class="stage-row-status ${dotCls}">${escHtml(stTxt)}</span>
-    </button>`;
-  }).join('');
-  $('left-stages').querySelectorAll('[data-lst]').forEach((b) => {
-    b.addEventListener('click', () => StudioAPI.selectStage(b.dataset.lst));
-  });
-
-  $('left-snap-tag').textContent = st.short;
-  $('left-snaps').innerHTML = st.snapshots.length
-    ? st.snapshots.map((sn) => `
-      <div class="list-item ${sn.active ? 'active' : ''}" style="cursor:default">
-        <div class="between" style="width:100%">
-          <span class="mono" style="font-size:12px;overflow:hidden;text-overflow:ellipsis">${escHtml(sn.name)}</span>
-          ${sn.active ? `<span class="badge badge-ok">${t('current')}</span>` : ''}
-        </div>
-        <span style="font-size:12px;color:var(--fg-secondary)">${escHtml(sn.meta)}</span>
-      </div>
-    `).join('')
-    : `<div class="left-empty-hint">${S.lang === 'en' ? 'No snapshots yet — saved after render or approval' : '暂无快照 · 实拍或验收后自动存档'}</div>`;
 
   // Center Viewport
   document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('btn-primary', b.dataset.mode === ui.mode));
@@ -360,30 +322,6 @@ onRender((S, st) => {
 });
 
 // Event bindings
-$('btn-blender-probe').addEventListener('click', () => runProbe($('btn-blender-probe'), null));
-
-async function triggerBlenderRender() {
-  const st = getStage();
-  if (!st) return;
-  $('btn-blender-render').disabled = true;
-  $('bl-render-text').textContent = t('blRendering');
-  ui.rightTab = 'stream';
-  renderAll();
-  try {
-    await StudioAPI.renderBlender({
-      stage_id: st.id,
-      input_path: $('bl-input-path').value.trim(),
-      res: Number($('bl-res').value),
-      samples: Number($('bl-spp').value),
-      sync: false,
-    });
-  } catch (e) {
-    toast(e.message, true);
-    $('btn-blender-render').disabled = false;
-    $('bl-render-text').textContent = t('blRenderBtn');
-  }
-}
-$('btn-blender-render').addEventListener('click', triggerBlenderRender);
 $('btn-quick-render').addEventListener('click', triggerBlenderRender);
 
 document.querySelectorAll('.mode-btn').forEach((b) => b.addEventListener('click', () => { ui.mode = b.dataset.mode; renderAll(); }));
