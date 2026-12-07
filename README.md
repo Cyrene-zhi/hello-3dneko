@@ -1,6 +1,6 @@
-# Hello 3DNeko (`hello-3dneko`) · 最近更新：2026-12-07 (UTC+8)
+# Hello 3DNeko (`hello-3dneko`) · v0.2.0 · BY GuanXuanCS
 
-> **公益开源项目 · 招募社区公益开发者 (Non-Profit Public-Interest Open Source)**  
+> **公益开源项目 · 招募社区公益开发者 (Non-Profit Public-Interest Open Source · BY GuanXuanCS)**  
 > Hello 3DNeko 是一个面向独立创作者、学生与 3D 爱好者的**非营利公益开源项目**，完全免费、离线可用、零平台锁定。  
 > 我们已将当前研发劳动拆分为边界清晰、1 PR 可独立交付的公益认领任务——欢迎前端、Python、MCP/Agent、跨平台测试及 Blender 几何算法方向的同好一起共建！  
 > 👉 **[贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)** ｜ **[公益开发者可认领 PR 任务清单 (COMMUNITY_TASKS.md)](COMMUNITY_TASKS.md)** ｜ **[125 项图形学与 AI 3D 术语表](docs/GRAPHICS_AND_3D_GLOSSARY.md)**
@@ -170,7 +170,8 @@ Hello 3DNeko 开源版严格采用 **100% BYOK（Bring Your Own Key）** 模式�
 
 Hello 3DNeko is built through human + multi-Agent public-interest collaboration:
 
-- **Maintainer & Community Contributors**: `@caishi490-pixel`, `@sanda-tt` (PR #2, PR #3, PR #20), [@Lynays](https://github.com/Lynays) ([PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)) — welcome to claim a task from [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)!
+- **Creator & Maintainer**: **GuanXuanCS** (`@caishi490-pixel`)
+- **Community Contributors**: `@sanda-tt` (PR #2, PR #3, PR #20), [@Lynays](https://github.com/Lynays) ([PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)) — welcome to claim a task from [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)!
 - **AI Engineering Co-Authors**:
   - **Google Gemini / Antigravity** (`gemini-code-assist[bot]`) — architecture orchestration, Studio workbench, visual QA & Blender geometry scripting
   - **OpenAI Codex** (`chatgpt-codex-connector[bot]`) — parallel module engineering, UV/retopology & cloth-rigging iterations

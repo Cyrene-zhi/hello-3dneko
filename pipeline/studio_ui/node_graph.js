@@ -297,6 +297,25 @@
       const midY = Math.max(p1.y, p2.y) + 96;
       return `M ${p1.x} ${p1.y} C ${p1.x + 70} ${midY}, ${p2.x - 70} ${midY}, ${p2.x} ${p2.y}`;
     }
+    // Smooth inter-row channel routing when connecting right-side node down to left-side node
+    if (p2.x < p1.x - 40 && Math.abs(p2.y - p1.y) > 80) {
+      const midY = Math.round((p1.y + p2.y) * 0.5);
+      const r = 18;
+      const outX = p1.x + 26;
+      const inX = p2.x - 26;
+      return [
+        `M ${p1.x} ${p1.y}`,
+        `L ${outX - r} ${p1.y}`,
+        `Q ${outX} ${p1.y} ${outX} ${p1.y + r}`,
+        `L ${outX} ${midY - r}`,
+        `Q ${outX} ${midY} ${outX - r} ${midY}`,
+        `L ${inX + r} ${midY}`,
+        `Q ${inX} ${midY} ${inX} ${midY + r}`,
+        `L ${inX} ${p2.y - r}`,
+        `Q ${inX} ${p2.y} ${inX + r} ${p2.y}`,
+        `L ${p2.x} ${p2.y}`,
+      ].join(' ');
+    }
     const dx = Math.max(58, Math.abs(p2.x - p1.x) * 0.45);
     return `M ${p1.x} ${p1.y} C ${p1.x + dx} ${p1.y}, ${p2.x - dx} ${p2.y}, ${p2.x} ${p2.y}`;
   }
