@@ -1,0 +1,273 @@
+"""HTTP routing, static UI delivery, and server-sent events for Studio."""
+
+from __future__ import annotations
+
+import json
+import queue
+import re
+import urllib.parse
+from collections.abc import Callable
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pipeline.studio_server import StudioStateManager
+
+UI_HTML_PATH = Path(__file__).resolve().parent / "studio_ui.html"
+SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def make_handler(
+    manager: StudioStateManager,
+    *,
+    ui_html_path: Callable[[], Path],
+    safe_name_re: Callable[[], re.Pattern[str]],
+    probe_local_models: Callable[[], dict[str, list[str]]],
+):
+    class StudioHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def _send_bytes(self, status: int, content_type: str, data: bytes) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _send_json(self, status: int, obj: Any) -> None:
+            raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self._send_bytes(status, "application/json; charset=utf-8", raw)
+
+        def _read_json(self) -> Any:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            return json.loads(raw.decode("utf-8")) if raw else {}
+
+        def do_GET(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+
+            if path in ("/", "/index.html"):
+                html = ui_html_path().read_bytes()
+                self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", html)
+                return
+
+            if path == "/api/state":
+                self._send_json(HTTPStatus.OK, manager.snapshot_state())
+                return
+
+            if path == "/api/agents":
+                self._send_json(HTTPStatus.OK, {"active": manager.active_agent, "agents": manager.list_agents()})
+                return
+
+            if path == "/api/blender/status":
+                self._send_json(HTTPStatus.OK, manager.blender_info)
+                return
+
+            if path == "/api/events":
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                q = manager.register_sse()
+                try:
+                    init_msg = f"event: state\ndata: {json.dumps(manager.snapshot_state(), ensure_ascii=False)}\n\n"
+                    self.wfile.write(init_msg.encode("utf-8"))
+                    self.wfile.flush()
+                    while True:
+                        try:
+                            pkt = q.get(timeout=15.0)
+                            frame = f"event: {pkt['event']}\ndata: {json.dumps(pkt['data'], ensure_ascii=False)}\n\n"
+                            self.wfile.write(frame.encode("utf-8"))
+                            self.wfile.flush()
+                        except queue.Empty:
+                            self.wfile.write(b": keepalive\n\n")
+                            self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+                finally:
+                    manager.unregister_sse(q)
+                return
+
+            if path.startswith("/api/renders/"):
+                parts = path[len("/api/renders/") :].split("/")
+                if len(parts) == 2 and all(safe_name_re().match(p) for p in parts):
+                    target = (manager.workspace_dir / "renders" / parts[0] / parts[1]).resolve()
+                    renders_root = (manager.workspace_dir / "renders").resolve()
+                    if renders_root in target.parents and target.is_file():
+                        ctype = "image/png" if target.suffix.lower() == ".png" else "application/json; charset=utf-8"
+                        self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes())
+                        return
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "render file not found"})
+                return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+
+        def do_POST(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            try:
+                if path == "/mcp":
+                    try:
+                        body = self._read_json()
+                    except json.JSONDecodeError as exc:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}},
+                        )
+                        return
+                    rpc_resp = manager.handle_mcp_rpc(body)
+                    if rpc_resp is None:
+                        self.send_response(HTTPStatus.NO_CONTENT)
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        return
+                    self._send_json(HTTPStatus.OK, rpc_resp)
+                    return
+
+                body = self._read_json()
+
+                if path == "/api/stage/select":
+                    self._send_json(HTTPStatus.OK, manager.select_stage(str(body.get("stage_id", ""))))
+                    return
+
+                if path == "/api/agents/select":
+                    self._send_json(HTTPStatus.OK, manager.select_agent(str(body.get("agent_id", ""))))
+                    return
+
+                if path == "/api/agents":
+                    self._send_json(HTTPStatus.OK, manager.upsert_custom_agent(body))
+                    return
+
+                if path == "/api/agents/ping":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.ping_agent(
+                            agent_id=body.get("agent_id"),
+                            message=str(body.get("message", "")),
+                        ),
+                    )
+                    return
+
+                if path == "/api/models/probe":
+                    self._send_json(HTTPStatus.OK, {"probed": probe_local_models(), "state": manager.snapshot_state()})
+                    return
+
+                if path == "/api/preferences":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.set_preferences(
+                            lang=body.get("lang"),
+                            agent_id=body.get("agent_id"),
+                            model=body.get("model"),
+                            effort=body.get("effort"),
+                        ),
+                    )
+                    return
+
+                if path == "/api/onboarding/complete":
+                    self._send_json(HTTPStatus.OK, manager.complete_onboarding())
+                    return
+
+                if path == "/api/onboarding/reset":
+                    self._send_json(HTTPStatus.OK, manager.reset_onboarding())
+                    return
+
+                if path == "/api/tickets":
+                    self._send_json(HTTPStatus.OK, manager.add_ticket(body))
+                    return
+
+                if path == "/api/gate":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.update_gate(
+                            stage_id=str(body.get("stage_id") or manager.active_stage),
+                            decision=str(body.get("decision", "")),
+                            check_index=body.get("check_index"),
+                            check_val=body.get("check_val"),
+                        ),
+                    )
+                    return
+
+                if path == "/api/blender/probe":
+                    self._send_json(HTTPStatus.OK, manager.run_blender_probe())
+                    return
+
+                if path == "/api/blender/render":
+                    job = manager.start_blender_preview(
+                        stage_id=str(body.get("stage_id") or manager.active_stage),
+                        input_path=str(body.get("input_path", "")),
+                        res=int(body.get("res", 512)),
+                        samples=int(body.get("samples", 12)),
+                        sync=bool(body.get("sync", False)),
+                    )
+                    self._send_json(HTTPStatus.OK, job)
+                    return
+
+                if path == "/api/blender/triage":
+                    res = manager.start_triage(
+                        stage_id=str(body.get("stage_id") or manager.active_stage),
+                        input_path=str(body.get("input_path", "")),
+                        sync=True,
+                    )
+                    self._send_json(HTTPStatus.OK, res["profile"])
+                    return
+
+                if path == "/api/dispatch":
+                    res = manager.dispatch_to_agent(
+                        stage_id=str(body.get("stage_id") or manager.active_stage),
+                        agent_id=body.get("agent_id"),
+                        instruction=str(body.get("instruction", "")),
+                        mode=str(body.get("mode", "dry_run")),
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                    return
+
+                if path.startswith("/api/jobs/") and path.endswith("/cancel"):
+                    job_id = path[len("/api/jobs/") : -len("/cancel")]
+                    self._send_json(HTTPStatus.OK, {"cancelled": manager.cancel_job(job_id)})
+                    return
+
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+
+        def do_PATCH(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            try:
+                body = self._read_json()
+                if path.startswith("/api/tickets/"):
+                    parts = path[len("/api/tickets/") :].split("/")
+                    if len(parts) == 2:
+                        self._send_json(HTTPStatus.OK, manager.update_ticket(parts[0], parts[1], body))
+                        return
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            try:
+                if path.startswith("/api/tickets/"):
+                    parts = path[len("/api/tickets/") :].split("/")
+                    if len(parts) == 2:
+                        self._send_json(HTTPStatus.OK, {"deleted": manager.delete_ticket(parts[0], parts[1])})
+                        return
+                if path.startswith("/api/agents/"):
+                    aid = path[len("/api/agents/") :]
+                    self._send_json(HTTPStatus.OK, {"deleted": manager.delete_custom_agent(aid)})
+                    return
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+            except Exception as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+
+    return StudioHandler
