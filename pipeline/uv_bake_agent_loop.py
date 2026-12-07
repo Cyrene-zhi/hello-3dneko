@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -22,6 +24,7 @@ from pipeline.topology_agent_loop import (
 
 UV_TOOLKIT_SCRIPT = REPO_ROOT / "blender_scripts" / "uv_bake_toolkit.py"
 UV_VALIDATOR_SCRIPT = REPO_ROOT / "blender_scripts" / "uv_bake_validator.py"
+UV_EXCHANGE_REPAIR_SCRIPT = REPO_ROOT / "blender_scripts" / "uv_exchange_repair.py"
 
 UV_STRATEGY_ROUTES: dict[str, str] = {
     "xatlas_shared_atlas_bake": "xatlas_route",
@@ -356,6 +359,56 @@ def _build_auto_repair_log(attempt_history: list[dict[str, Any]]) -> list[dict[s
             }
         )
     return log
+
+
+def run_uv_exchange_repair(
+    input_asset: Path, work_dir: Path, *, dry_run: bool = False
+) -> dict[str, Any]:
+    """Patch an already-textured exchange asset without re-unwrapping or re-baking it."""
+    source = input_asset.resolve()
+    work_dir = work_dir.resolve()
+    repaired = work_dir / f"{source.stem}_uv_exchange_repaired.blend"
+    report = work_dir / "uv_exchange_repair_report.json"
+    log = work_dir / "uv_exchange_repair.log"
+    result = {"output": str(repaired), "report": str(report), "log": str(log)}
+    if source.suffix.lower() not in {".blend", ".glb", ".gltf"}:
+        return {"status": "failed", "reason": "UV exchange repair expects a .blend, .glb, or .gltf input"}
+    if any(source == p.resolve() or (p.is_file() and source.is_file() and source.samefile(p))
+           for p in (repaired, report, log)):
+        return {"status": "failed", "reason": "Repair outputs must not overwrite the source asset"}
+    if dry_run:
+        return {"status": "dry_run", "mode": "uv_exchange_repair", "input": str(source), **result}
+    if not source.is_file():
+        return {"status": "failed", "reason": f"Missing UV exchange asset: {source}"}
+
+    try:
+        work_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".uv_exchange_", dir=work_dir) as tmp:
+            stage = Path(tmp)
+            staged_asset = stage / repaired.name
+            staged_report = stage / report.name
+            staged_log = stage / log.name
+            ok, output = _run_blender(
+                DEFAULT_BLENDER_EXE,
+                UV_EXCHANGE_REPAIR_SCRIPT,
+                ["--input", str(source), "--out", str(staged_asset), "--report-json", str(staged_report)],
+                staged_log,
+            )
+            staged_log.replace(log)
+            if not ok or not staged_asset.is_file() or not staged_report.is_file():
+                return {"status": "failed", "reason": output[-1500:] or "Blender did not produce repair artifacts",
+                        "log": str(log)}
+            payload = json.loads(staged_report.read_text(encoding="utf-8-sig"))
+            after = payload["after"]
+            if after["uv_overlapping_tri_pairs"] or after["uv_zero_area_tris"]:
+                staged_report.replace(report)
+                return {"status": "failed", "reason": "UV defects remain after patching",
+                        "report": str(report), "log": str(log)}
+            staged_asset.replace(repaired)
+            staged_report.replace(report)
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as error:
+        return {"status": "failed", "reason": str(error)}
+    return {"status": "delivered", "mode": "uv_exchange_repair", **result}
 
 
 def run_closed_loop_uv_bake(

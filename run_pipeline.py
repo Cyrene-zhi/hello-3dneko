@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import tempfile
+from math import isfinite
 from pathlib import Path
 
 from pipeline.config import (
@@ -14,6 +16,7 @@ from pipeline.config import (
     ProjectConfig,
     init_project,
     load_project,
+    require_blender,
 )
 from pipeline.asset_triage import triage_asset
 from pipeline.glb_postprocess import repair_zero_tangents
@@ -21,7 +24,7 @@ from pipeline.image_tools import audit_uv_atlas
 from pipeline.experiment_ledger import compute_ledger_summary, load_experiments, rebuild_scorecard_markdown
 from pipeline.stages import STAGE_ORDER, run_stage_range
 from pipeline.topology_agent_loop import RetopoCriteria, run_closed_loop_retopo
-from pipeline.uv_bake_agent_loop import UVBakeCriteria, run_closed_loop_uv_bake
+from pipeline.uv_bake_agent_loop import UVBakeCriteria, run_closed_loop_uv_bake, run_uv_exchange_repair
 from pipeline.uv_backends import DEFAULT_TEXELS_PER_UNIT, XAtlasProfile
 from pipeline.cloth_rig_agent_loop import ClothRigCriteria, run_closed_loop_cloth_rig
 from pipeline.studio_mcp import run_stdio_mcp
@@ -121,6 +124,16 @@ def cmd_retopo(args: argparse.Namespace) -> int:
 
 
 def cmd_uv_bake(args: argparse.Namespace) -> int:
+    if args.repair_uv_exchange:
+        if args.high is not None or args.uv_backend != "blender" or args.texels_per_unit is not None:
+            print(json.dumps({"status": "failed", "reason": "Repair-only mode does not accept a high-poly reference or a UV backend override"}))
+            return 1
+        res = run_uv_exchange_repair(Path(args.low), Path(args.out), dry_run=args.dry_run)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["status"] in {"delivered", "dry_run"} else 1
+    if args.high is None:
+        print(json.dumps({"status": "failed", "reason": "--high is required for UV baking"}))
+        return 1
     profile = None
     if args.uv_backend == "xatlas":
         try:
@@ -174,6 +187,67 @@ def cmd_cloth_rig(args: argparse.Namespace) -> int:
     )
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0 if res.get("status") in ("delivered", "dry_run") else 1
+
+
+def cmd_cloth_audit(args: argparse.Namespace) -> int:
+    asset = Path(args.asset).resolve()
+    out_json = Path(args.out_json).resolve() if args.out_json else None
+    if not asset.is_file() or asset.suffix.lower() not in {".blend", ".glb", ".gltf"}:
+        print(json.dumps({"status": "failed", "reason": "Expected an existing .blend, .glb, or .gltf asset"}))
+        return 1
+    if out_json and (out_json == asset or (out_json.is_file() and out_json.samefile(asset))):
+        print(json.dumps({"status": "failed", "reason": "The audit report must not overwrite the source asset"}))
+        return 1
+    if (
+        any(not isfinite(v) or v < 0 for v in (args.threshold_mm, args.min_depth_mm))
+        or args.min_depth_mm > args.threshold_mm or args.top_k < 1
+    ):
+        print(json.dumps({"status": "failed", "reason": "Require 0 <= min depth <= threshold (finite), and top-k >= 1"}))
+        return 1
+
+    for pair in args.layer_pair:
+        outer, separator, inner = pair.partition(":")
+        if not separator or not outer.strip() or not inner.strip() or outer.strip() == inner.strip():
+            print(json.dumps({"status": "failed", "reason": "--layer-pair must name two different meshes: OUTER:INNER"}))
+            return 1
+    if args.poses is not None:
+        poses = [part.strip() for part in args.poses.split(",")]
+        if not set(poses) <= {"rest", "arms_up", "torso_twist", "deep_squat", "stride"}:
+            print(json.dumps({"status": "failed", "reason": "--poses must list known pose names"}))
+            return 1
+
+    worker = REPO_ROOT / "blender_scripts" / "multi_layer_audit.py"
+    try:
+        if out_json:
+            out_json.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".cloth_audit_", dir=out_json.parent if out_json else None) as tmp:
+            staged_report = Path(tmp) / "report.json"
+            cmd = [
+                require_blender(DEFAULT_BLENDER_EXE), "-b", "--disable-autoexec",
+                "--python-exit-code", "1", "--python", str(worker), "--",
+                "--asset", str(asset), "--out-json", str(staged_report),
+                "--threshold-mm", str(args.threshold_mm), "--min-depth-mm", str(args.min_depth_mm),
+                "--top-k", str(args.top_k),
+            ]
+            if args.poses is not None:
+                cmd.extend(["--poses", args.poses])
+            for pair in args.layer_pair:
+                cmd.extend(["--layer-pair", pair])
+            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=600, check=False)
+            if proc.returncode or not staged_report.is_file():
+                raise RuntimeError((proc.stderr or proc.stdout)[-2000:] or "Blender did not produce an audit report")
+            payload = json.loads(staged_report.read_text(encoding="utf-8-sig"))
+            passed = payload["passed"]
+            if not isinstance(passed, bool):
+                raise ValueError("Blender audit report is missing a Boolean verdict")
+            if out_json:
+                staged_report.replace(out_json)
+    except (OSError, subprocess.TimeoutExpired, RuntimeError, ValueError, KeyError, TypeError) as error:
+        print(json.dumps({"status": "failed", "reason": str(error)}, ensure_ascii=False))
+        return 1
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0 if passed else 1
 
 
 def cmd_experiments(args: argparse.Namespace) -> int:
@@ -482,7 +556,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ret.set_defaults(func=cmd_retopo)
 
     p_uvb = sub.add_parser("uv-bake", help="Autonomous UV & Baking v0.1 (Seam unwrap, Overlap/Stretch QA, Normal/AO/BaseColor/ORM bake)")
-    p_uvb.add_argument("--high", required=True, help="High-density reference .glb/.blend (~500k tris)")
+    p_uvb.add_argument("--high", help="High-density reference .glb/.blend (required unless repairing an exchange atlas)")
     p_uvb.add_argument("--low", required=True, help="Retopologized low-poly .glb/.blend mesh")
     p_uvb.add_argument("--out", required=True, help="Output UV & Baking working directory")
     p_uvb.add_argument("--max-iters", type=int, default=4)
@@ -497,6 +571,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_uvb.add_argument("--max-heuristic-cross-layer-pct", type=float,
                        default=UVBakeCriteria.max_heuristic_cross_layer_pct)
     p_uvb.add_argument("--seed", type=int, default=42)
+    p_uvb.add_argument("--repair-uv-exchange", action="store_true",
+                       help="Repair the existing textured atlas on --low without re-unwrapping or baking")
     p_uvb.add_argument("--dry-run", action="store_true")
     p_uvb.set_defaults(func=cmd_uv_bake)
 
@@ -518,6 +594,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_cloth.add_argument("--seed", type=int, default=0)
     p_cloth.add_argument("--dry-run", action="store_true")
     p_cloth.set_defaults(func=cmd_cloth_rig)
+
+    p_ca = sub.add_parser("cloth-audit", help="Audit penetration between named garment mesh layers in Blender")
+    p_ca.add_argument("--asset", required=True, help="Input layered .blend, .glb, or .gltf scene")
+    p_ca.add_argument("--layer-pair", required=True, action="append", help="OUTER_OBJ:INNER_OBJ; repeat for each pair")
+    p_ca.add_argument("--poses", help="Comma-separated poses; defaults to rest and four stress poses")
+    p_ca.add_argument("--threshold-mm", type=float, default=8.0)
+    p_ca.add_argument("--min-depth-mm", type=float, default=0.05)
+    p_ca.add_argument("--top-k", type=int, default=18)
+    p_ca.add_argument("--out-json", help="Also write the JSON verdict to this file")
+    p_ca.set_defaults(func=cmd_cloth_audit)
 
     p_vc = sub.add_parser("visual-cull", help="Universal visual Face-ID surgical culler & plane bisector (capture|preview|apply|bisect)")
     p_vc.add_argument("--input", required=True)

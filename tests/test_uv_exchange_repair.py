@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from pipeline.config import DEFAULT_BLENDER_EXE
+from pipeline.config import DEFAULT_BLENDER_EXE, require_blender
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-WORKER = REPO_ROOT / "blender_scripts" / "uv_exchange_repair.py"
+CLI = REPO_ROOT / "run_pipeline.py"
 
 BUILD_FIXTURE_CODE = r"""
 import sys
@@ -63,18 +64,33 @@ bpy.ops.wm.save_as_mainfile(filepath=str(out_path))
 
 
 class UvExchangeRepairTests(unittest.TestCase):
+    def test_cli_plans_exchange_repair_without_blender_or_writes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "untouched"
+            args = [sys.executable, str(CLI), "uv-bake", "--low", "source.blend", "--out", str(out), "--dry-run"]
+            proc = subprocess.run([*args, "--repair-uv-exchange"], check=True, capture_output=True, text=True)
+            plan = json.loads(proc.stdout)
+            self.assertEqual(plan["mode"], "uv_exchange_repair")
+            self.assertEqual(plan["status"], "dry_run")
+            self.assertFalse(out.exists())
+            proc = subprocess.run(args, check=False, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("--high is required", proc.stdout)
+
     def test_headless_blender_repairs_overlapping_uv_and_patches_atlas(self) -> None:
-        blender_exe = Path(DEFAULT_BLENDER_EXE)
-        if not blender_exe.is_file():
-            self.skipTest("Blender executable not available for headless integration test")
+        try:
+            blender_exe = require_blender(DEFAULT_BLENDER_EXE)
+        except FileNotFoundError as error:
+            self.skipTest(str(error))
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             fixture_py = root / "make_fixture.py"
             fixture_py.write_text(BUILD_FIXTURE_CODE, encoding="utf-8")
             src_blend = root / "overlap.blend"
-            out_blend = root / "repaired.blend"
-            report_json = root / "report.json"
+            out_dir = root / "repaired"
+            out_blend = out_dir / "overlap_uv_exchange_repaired.blend"
+            report_json = out_dir / "uv_exchange_repair_report.json"
 
             subprocess.run(
                 [str(blender_exe), "-b", "--python-exit-code", "1", "--python", str(fixture_py), "--", str(src_blend)],
@@ -82,21 +98,15 @@ class UvExchangeRepairTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
+            original = src_blend.read_bytes()
             proc = subprocess.run(
-                [
-                    str(blender_exe), "-b", "--python-exit-code", "1",
-                    "--python", str(WORKER), "--",
-                    "--input", str(src_blend),
-                    "--out", str(out_blend),
-                    "--cell-size", "32",
-                    "--padding", "4",
-                    "--report-json", str(report_json),
-                ],
-                check=False,
-                capture_output=True,
-                text=True,
+                [sys.executable, str(CLI), "uv-bake", "--repair-uv-exchange",
+                 "--low", str(src_blend), "--out", str(out_dir)],
+                check=False, capture_output=True, text=True,
             )
             self.assertEqual(proc.returncode, 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
+            self.assertEqual(json.loads(proc.stdout)["status"], "delivered")
+            self.assertEqual(src_blend.read_bytes(), original)
             self.assertTrue(out_blend.is_file(), proc.stdout + proc.stderr)
             report = json.loads(report_json.read_text(encoding="utf-8"))
             self.assertGreaterEqual(report["before"]["uv_overlapping_tri_pairs"], 1)
