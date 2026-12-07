@@ -62,3 +62,11 @@ python -B run_pipeline.py uv-hd-retex bake --high high.glb --out projects/retext
 
 > [!NOTE]
 > 高模与低模必须在同一坐标系下；若调用外部付费生图接口，务必先人工核对输入底图、落盘任务号，且失败不自动重试。
+
+## Repair an existing exchange atlas without re-baking
+
+```text
+python run_pipeline.py uv-bake --repair-uv-exchange --low exchanged.glb --out projects/exchange_repair
+```
+
+Use this opt-in route after an exchange introduces UV overlaps or zero-area triangles in an asset whose existing textures you want to retain. It patches the largest mesh's active atlas and linked images in vacant atlas cells, without invoking the ordinary unwrap/bake plan. Inspect `uv_exchange_repair_report.json` and compare material appearance before committing the resulting `*_uv_exchange_repaired.blend`. No high-poly reference is needed, and the original file is not overwritten. A full or otherwise unrepairable atlas can fail without delivering a replacement.

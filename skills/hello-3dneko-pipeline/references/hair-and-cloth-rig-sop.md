@@ -9,3 +9,13 @@ Run `python run_pipeline.py cloth-rig --body "<rigged body>" --garment "<garment
 For a quad garment, near-skin chord refinement extends cuts across opposite sides of adjacent quads. Pass the quad source BLEND to retain its polygon layout through fitting. Inspect quad counts in the fitted BLEND and skin weights and deformations in the exported asset.
 
 Use the existing `dojo --exam surgery` activity to practice inspection of occluded geometry before binding. Grade the actual export and archive the scorecard with the relevant QC views.
+
+## Audit layered garments
+
+Once the named garment meshes are in the same scene, measure contact separately from fitting:
+
+```text
+python run_pipeline.py cloth-audit --asset layered.blend --layer-pair "Coat:Shirt" --layer-pair "Shirt:Body" --out-json audit.json
+```
+
+Each pair is outer mesh object name followed by inner mesh object name. The command only measures penetration; it does not move vertices or alter the input. It runs rest and four stress poses when a humanoid armature is recognized, otherwise rest only. Read `poses` in the JSON to verify the coverage actually achieved. The command returns exit code 1 if penetration exceeds the threshold or the audit cannot run; a measured failure still prints and writes the report.

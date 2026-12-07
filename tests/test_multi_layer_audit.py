@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from pipeline.config import DEFAULT_BLENDER_EXE
+from pipeline.config import DEFAULT_BLENDER_EXE, require_blender
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-WORKER = REPO_ROOT / "blender_scripts" / "multi_layer_audit.py"
+CLI = REPO_ROOT / "run_pipeline.py"
 
 BUILD_LAYERED_FIXTURE = r"""
 import math
@@ -57,7 +58,7 @@ bpy.ops.wm.save_as_mainfile(filepath=str(out_path))
 
 
 class MultiLayerAuditTests(unittest.TestCase):
-    def _run_case(self, blender_exe: Path, root: Path, name: str, dent_m: float) -> dict:
+    def _run_case(self, blender_exe: str, root: Path, name: str, dent_m: float) -> dict:
         fixture_py = root / "make_layered.py"
         if not fixture_py.exists():
             fixture_py.write_text(BUILD_LAYERED_FIXTURE, encoding="utf-8")
@@ -71,8 +72,7 @@ class MultiLayerAuditTests(unittest.TestCase):
         )
         proc = subprocess.run(
             [
-                str(blender_exe), "-b", "--python-exit-code", "1",
-                "--python", str(WORKER), "--",
+                sys.executable, str(CLI), "cloth-audit",
                 "--asset", str(blend),
                 "--layer-pair", "OuterShell:InnerShell",
                 "--threshold-mm", "8.0",
@@ -82,13 +82,17 @@ class MultiLayerAuditTests(unittest.TestCase):
             capture_output=True,
             text=True,
         )
-        self.assertEqual(proc.returncode, 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
-        return json.loads(out_json.read_text(encoding="utf-8"))
+        self.assertEqual(proc.returncode, int(dent_m > 0), f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
+        self.assertTrue(out_json.is_file(), proc.stdout + proc.stderr)
+        report = json.loads(out_json.read_text(encoding="utf-8"))
+        self.assertEqual(json.loads(proc.stdout), report)
+        return report
 
     def test_detects_penetration_and_passes_clean_clearance(self) -> None:
-        blender_exe = Path(DEFAULT_BLENDER_EXE)
-        if not blender_exe.is_file():
-            self.skipTest("Blender executable not available for headless integration test")
+        try:
+            blender_exe = require_blender(DEFAULT_BLENDER_EXE)
+        except FileNotFoundError as error:
+            self.skipTest(str(error))
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
