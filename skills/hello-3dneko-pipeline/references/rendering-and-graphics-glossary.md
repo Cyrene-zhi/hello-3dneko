@@ -1,6 +1,6 @@
 # Rendering and graphics glossary / 图形与渲染速查
 
-这是 3DNeko 项目速查版，不是原《101 项图形学与视觉渲染术语表》的全文。用词描述可观察的画面与可验证的交付，不把图像提示词当作已完成的材质配置。
+这是 3DNeko 项目精简速查版；完整的 125 项图形学、视觉渲染与 3D 拓扑工艺术语总表见 [GRAPHICS_AND_3D_GLOSSARY.md](../../../docs/GRAPHICS_AND_3D_GLOSSARY.md)（也可在 Studio 中通过快捷键 `K` 或 MCP 工具 `studio_search_glossary` 按需检索）。用词描述可观察的画面与可验证的交付，不把图像提示词当作已完成的材质配置。
 
 | 术语 | 在 3DNeko 中怎么用 |
 | --- | --- |

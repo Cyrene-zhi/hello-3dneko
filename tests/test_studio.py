@@ -37,6 +37,7 @@ EXPECTED_MCP_TOOLS = frozenset(
         "studio_create_ticket",
         "studio_update_ticket",
         "studio_pull_dispatch",
+        "studio_search_glossary",
     }
 )
 
@@ -327,7 +328,7 @@ class StudioServerTests(unittest.TestCase):
         self.assertEqual(code, 200)
         tools = list_resp["result"]["tools"]
         tool_names = {t["name"] for t in tools}
-        self.assertEqual(len(tools), 13)
+        self.assertEqual(len(tools), len(EXPECTED_MCP_TOOLS))
         self.assertEqual(tool_names, EXPECTED_MCP_TOOLS)
         for spec in tools:
             self.assertTrue(spec.get("description"))
@@ -1484,6 +1485,35 @@ class StudioServerTests(unittest.TestCase):
         state = self._mcp_call("studio_get_state", {}, req_id=100)
         self.assertIsNotNone(state["stages"]["s3"]["latest_triage"])
         self.assertGreaterEqual(state["stages"]["s3"]["latest_triage"]["mesh_count"], 1)
+
+    def test_glossary_http_static_and_mcp_search(self) -> None:
+        code, full = _req(f"{self.base_url}/api/glossary?limit=150")
+        self.assertEqual(code, 200)
+        self.assertGreaterEqual(full["total_catalog"], 125)
+        self.assertEqual(len(full["categories"]), 10)
+        self.assertIn("3D管线", full["domains"])
+        self.assertGreaterEqual(len(full["presets"]), 5)
+
+        code, visual = _req(f"{self.base_url}/api/glossary?q=%E9%97%AA%E7%83%81&limit=5")
+        self.assertEqual(code, 200)
+        terms = [item["term_en"] for item in visual["items"]]
+        self.assertTrue(any("Specular Antialiasing" in t or "Mipmaps" in t or "TAA" in t for t in terms))
+
+        # Static asset serving works for glossary.js and blocks path traversal
+        with urllib.request.urlopen(f"{self.base_url}/static/glossary.js", timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn(b"StudioApp", resp.read())
+        bad_code, _ = _req_raw(f"{self.base_url}/static/..%2Fstudio_server.py", method="GET")
+        self.assertEqual(bad_code, 404)
+
+        # MCP studio_search_glossary returns structured catalog results
+        mcp_res = self._mcp_call(
+            "studio_search_glossary",
+            {"query": "A-Pose", "domain": "3D管线", "limit": 5},
+            req_id=101,
+        )
+        self.assertGreaterEqual(mcp_res["matched"], 1)
+        self.assertEqual(mcp_res["items"][0]["term_en"], "40-deg Open A-Pose")
 
 
 if __name__ == "__main__":

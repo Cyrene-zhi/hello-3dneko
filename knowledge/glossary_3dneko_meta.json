@@ -1,0 +1,166 @@
+{
+  "version": "1.0",
+  "presets": [
+    {
+      "id": "anime_turnaround",
+      "title_zh": "二次元角色三视图定型",
+      "title_en": "Anime 40-deg A-Pose Turnaround",
+      "stage_kind": "concept_2d",
+      "terms": [
+        "Orthogonal Turnaround Sheet",
+        "40-deg Open A-Pose",
+        "Silhouette Detail",
+        "Sheen",
+        "Subsurface Scattering / SSS"
+      ],
+      "prompt_template": "Orthogonal turnaround sheet (front, side, back), 40-deg open A-pose, clean solid #FFFFFF background, clear silhouette detail, subtle fabric sheen, soft subsurface scattering on skin"
+    },
+    {
+      "id": "hard_surface_prop",
+      "title_zh": "硬表面道具 / PBR 写实资产",
+      "title_en": "Hard-Surface PBR Prop",
+      "stage_kind": "concept_2d",
+      "terms": [
+        "PBR",
+        "Beveled Edges",
+        "Roughness / Metalness",
+        "Wear Masks",
+        "Ambient Occlusion (SSAO / GTAO)"
+      ],
+      "prompt_template": "Orthogonal 3-view prop sheet on #FFFFFF background, PBR materials, crisp beveled edges, balanced roughness and metalness separation, subtle edge wear masks, clean ambient occlusion"
+    },
+    {
+      "id": "retopo_mesh_qa",
+      "title_zh": "重拓扑与几何质检",
+      "title_en": "Retopo & Geometry QA",
+      "stage_kind": "mesh_qc",
+      "terms": [
+        "Quad Topology & Quad Ratio",
+        "Valence-4 Pole",
+        "Non-Manifold Geometry",
+        "Occluded Cavity / Inner Shell",
+        "Silhouette Detail"
+      ],
+      "prompt_template": "Check Quad Ratio >= 95%, high Valence-4 Pole flow, zero Non-Manifold Geometry, remove occluded inner shells, preserve silhouette detail"
+    },
+    {
+      "id": "uv_texture_polish",
+      "title_zh": "UV 烘焙与高清贴图精修",
+      "title_en": "UV Bake & HD Texture Polish",
+      "stage_kind": "texture_polish",
+      "terms": [
+        "Texel Density",
+        "UV Padding / Bleed",
+        "Normal Mapping",
+        "Specular Antialiasing",
+        "ORM Packed Map"
+      ],
+      "prompt_template": "Check balanced texel density on face/details, 16px UV padding to prevent mipmap bleed, clean tangent-space normal mapping, specular antialiasing, valid ORM packed map"
+    },
+    {
+      "id": "rig_export_qc",
+      "title_zh": "绑骨物理与导出终验",
+      "title_en": "Rigging, Cloth & Export QC",
+      "stage_kind": "export_qc",
+      "terms": [
+        "Harmonic Skinning",
+        "Rest Clearance Refit",
+        "BVH Layer Penetration Audit",
+        "VRMC_springBone 1.0",
+        "GLB Exchange Readback Diff"
+      ],
+      "prompt_template": "Verify harmonic skinning weights, rest clearance refit, multi-layer BVH penetration audit, VRMC_springBone 1.0 chains, and GLB exchange readback diff"
+    }
+  ],
+  "metric_links": {
+    "Mesh Faces": "Quad Topology & Quad Ratio",
+    "Quad Ratio": "Quad Topology & Quad Ratio",
+    "Non-Manifold": "Non-Manifold Geometry",
+    "Render Engine": "Path Tracing",
+    "Texel Density": "Texel Density",
+    "UV Overlap": "UV Seam & Atlas Packing",
+    "Penetration": "BVH Layer Penetration Audit"
+  },
+  "term_meta": {
+    "40-deg Open A-Pose": {
+      "stages": ["concept_2d", "model_3d"],
+      "prompt_token": "symmetrical 40-degree open A-pose, arms clear of torso and skirt",
+      "qa_hint": "避免 T-pose 肩膀拉伸，也避免自然垂手导致手臂与衣服粘模。"
+    },
+    "Orthogonal Turnaround Sheet": {
+      "stages": ["concept_2d"],
+      "prompt_token": "orthogonal front side back turnaround sheet, aligned head and feet, flat #FFFFFF background",
+      "qa_hint": "三视图头顶与脚底高度应保持一致，留白纯白无边框无文字。"
+    },
+    "Sheen": {
+      "stages": ["concept_2d", "texture_polish"],
+      "prompt_token": "soft grazing-angle fabric sheen",
+      "qa_hint": "用于丝绸、天鹅绒、棉布边缘柔光，避免布料看起来像塑料。"
+    },
+    "Roughness / Metalness": {
+      "stages": ["texture_polish", "export_qc"],
+      "prompt_token": "physically accurate roughness and metalness separation",
+      "qa_hint": "金属扣与布面分开检查，防止高金属度漏进皮肤或织物。"
+    },
+    "Anisotropy": {
+      "stages": ["texture_polish"],
+      "prompt_token": "anisotropic hair strand highlights",
+      "qa_hint": "头发与拉丝金属高光方向需与 UV 切线方向保持一致。"
+    },
+    "Subsurface Scattering / SSS": {
+      "stages": ["concept_2d", "texture_polish"],
+      "prompt_token": "warm subsurface scattering on skin and ears",
+      "qa_hint": "让皮肤与玉石温润通透，但三视图定型阶段保持中性光防偏色。"
+    },
+    "Texel Density": {
+      "stages": ["texture_polish"],
+      "prompt_token": "consistent texel density with priority on face and eyes",
+      "qa_hint": "重点用 uv-audit 检查眼部与刺绣有效像素是否低于 48px。"
+    },
+    "Normal Mapping": {
+      "stages": ["texture_polish", "mesh_qc"],
+      "prompt_token": "clean tangent-space normal map without seam inversion",
+      "qa_hint": "法线只改着色不改轮廓，切缝黑线可用 normal_bake_diagnostics 排查。"
+    },
+    "Specular Antialiasing": {
+      "stages": ["texture_polish", "export_qc"],
+      "prompt_token": "specular antialiasing to suppress distant highlight shimmer",
+      "qa_hint": "转动视角检查细金属边和法线高频区域是否出现像素闪烁。"
+    },
+    "Mipmaps": {
+      "stages": ["texture_polish", "export_qc"],
+      "prompt_token": "clean mipmap chain with 16px UV island padding",
+      "qa_hint": "缩远变色通常不是贴图画错，而是 UV padding 扩边不足。"
+    },
+    "Beveled Edges": {
+      "stages": ["concept_2d", "mesh_qc"],
+      "prompt_token": "subtle beveled edges catching clean rim highlights",
+      "qa_hint": "硬表面直角加微小倒角可显著提升高级感，避免纸片感。"
+    },
+    "Silhouette Detail": {
+      "stages": ["concept_2d", "mesh_qc"],
+      "prompt_token": "crisp readable silhouette detail across front, side, and back",
+      "qa_hint": "优先保住外轮廓剪影分段，再考虑内部平面细节。"
+    },
+    "Quad Topology & Quad Ratio": {
+      "stages": ["mesh_qc"],
+      "prompt_token": "clean quad topology with quad ratio >= 95%",
+      "qa_hint": "运行 run_pipeline.py retopo 自动进行 6 维拓扑验收。"
+    },
+    "Non-Manifold Geometry": {
+      "stages": ["mesh_qc", "export_qc"],
+      "prompt_token": "watertight manifold mesh with zero non-manifold edges",
+      "qa_hint": "交付硬门禁：非流形边目标为 0。"
+    },
+    "BVH Layer Penetration Audit": {
+      "stages": ["export_qc"],
+      "prompt_token": "zero inter-layer cloth penetration under stress poses",
+      "qa_hint": "可运行 python run_pipeline.py cloth-audit 量化测量层间穿模毫米数。"
+    },
+    "Tone Mapping (ACES / AgX)": {
+      "stages": ["texture_polish", "export_qc"],
+      "prompt_token": "ACES or AgX filmic tone mapping without highlight clipping",
+      "qa_hint": "前后对比图务必锁定相同的显示变换与曝光值。"
+    }
+  }
+}

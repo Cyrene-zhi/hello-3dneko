@@ -621,6 +621,7 @@
         <nav class="stepper" id="stage-stepper" aria-label="Pipeline Stages"></nav>
 
         <div class="row" style="flex-wrap:wrap">
+          <button id="btn-open-glossary" type="button" class="btn" title="125+ 图形学与 3D 术语库（快捷键 K）">术语库 (K)</button>
           <button id="btn-open-setup" type="button" class="btn" title="打开首次部署检测页">部署向导</button>
           <button id="btn-lang" type="button" class="btn mono">中 / EN</button>
           <button id="btn-theme" type="button" class="btn">深 / 浅</button>
@@ -837,6 +838,16 @@
               </select>
               <input id="pin-note" class="input" placeholder="Describe the visual issue for your Agent..." />
             </div>
+            <div class="row" style="flex-wrap:wrap;gap:5px;margin-bottom:8px">
+              <span style="font-size:11px;color:var(--fg-secondary)">术语速插:</span>
+              <button type="button" data-pin-chip="Sheen" class="btn" style="padding:1px 6px;font-size:11px">Sheen</button>
+              <button type="button" data-pin-chip="Roughness / Metalness" class="btn" style="padding:1px 6px;font-size:11px">Roughness</button>
+              <button type="button" data-pin-chip="Normal Mapping" class="btn" style="padding:1px 6px;font-size:11px">Normal</button>
+              <button type="button" data-pin-chip="Beveled Edges" class="btn" style="padding:1px 6px;font-size:11px">Bevel</button>
+              <button type="button" data-pin-chip="Non-Manifold Geometry" class="btn" style="padding:1px 6px;font-size:11px">Non-Manifold</button>
+              <button type="button" data-pin-chip="Silhouette Detail" class="btn" style="padding:1px 6px;font-size:11px">Silhouette</button>
+              <button type="button" id="btn-pin-glossary" class="btn" style="padding:1px 6px;font-size:11px">更多术语...</button>
+            </div>
             <div class="row" style="justify-content:flex-end">
               <button id="btn-pin-cancel" type="button" class="btn">取消</button>
               <button id="btn-pin-save" type="button" class="btn btn-primary">保存工单</button>
@@ -851,6 +862,7 @@
           <button type="button" data-rtab="dispatch" class="tab active" id="t-tab-dispatch">工单与派发</button>
           <button type="button" data-rtab="gate" class="tab" id="t-tab-gate">审核门</button>
           <button type="button" data-rtab="stream" class="tab"><span id="t-tab-stream">实时流</span> <span id="stream-count" class="mono muted-text"></span></button>
+          <button type="button" data-rtab="glossary" class="tab" id="t-tab-glossary">术语库</button>
         </div>
 
         <div id="rpanel-dispatch" class="panel-sec stack" style="flex:1">
@@ -931,6 +943,23 @@
             <span id="running-job-pill" class="badge hidden">运行中</span>
           </div>
           <div id="stream-list" class="stack mono" style="gap:6px;max-height:540px;overflow-y:auto"></div>
+        </div>
+
+        <div id="rpanel-glossary" class="hidden panel-sec stack" style="flex:1;gap:8px">
+          <div class="between">
+            <h3 id="t-glossary-title" class="sec-title">图形学与 AI 3D 术语库</h3>
+            <span id="glossary-count-badge" class="badge mono">125</span>
+          </div>
+          <input id="glossary-search" class="input" placeholder="搜视觉感受（如：塑料、闪烁、穿模）或中英术语..." />
+          <select id="glossary-cat-select" class="select">
+            <option value="">全部 10 大分类</option>
+          </select>
+          <div id="glossary-domain-pills" class="row" style="flex-wrap:wrap;gap:4px"></div>
+          <div>
+            <div style="font-size:11px;color:var(--fg-secondary);margin-bottom:4px">快捷 Prompt 组合（点击直接插入当前框）</div>
+            <div id="glossary-presets" class="row" style="flex-wrap:wrap;gap:4px"></div>
+          </div>
+          <div id="glossary-list" class="stack" style="gap:6px;max-height:430px;overflow-y:auto"></div>
         </div>
       </aside>
     </main>
@@ -1025,6 +1054,10 @@
         tabDispatch: '工单与派发',
         tabGate: '审核门',
         tabStream: '实时流',
+        tabGlossary: '术语库',
+        glossaryBtn: '术语库 (K)',
+        glossaryTitle: '图形学与 AI 3D 术语库',
+        glossarySearchPh: '搜视觉感受（如：塑料、闪烁、穿模）或中英术语...',
         metrics: '当前阶段遥测',
         tickets: '视觉圈注工单',
         noTickets: '暂无工单。开启「圈注打点」后直接点击渲染图或 3D 视口即可落点建单。',
@@ -1138,6 +1171,10 @@
         tabDispatch: 'Tickets & Run',
         tabGate: 'Approval Gate',
         tabStream: 'Live Stream',
+        tabGlossary: 'Glossary',
+        glossaryBtn: 'Glossary (K)',
+        glossaryTitle: 'Graphics & AI 3D Glossary',
+        glossarySearchPh: 'Search visual cue (e.g. shimmer, sheen, manifold) or EN/CN term...',
         metrics: 'Stage Telemetry',
         tickets: 'Visual Pin Tickets',
         noTickets: 'No tickets yet. Enable Pin Mode and click anywhere on the render or 3D viewport.',
@@ -1478,6 +1515,10 @@
       $('t-tab-dispatch').textContent = t('tabDispatch');
       $('t-tab-gate').textContent = t('tabGate');
       $('t-tab-stream').textContent = t('tabStream');
+      $('t-tab-glossary').textContent = t('tabGlossary');
+      $('btn-open-glossary').textContent = t('glossaryBtn');
+      $('t-glossary-title').textContent = t('glossaryTitle');
+      $('glossary-search').placeholder = t('glossarySearchPh');
       $('t-metrics').textContent = t('metrics');
       $('t-tickets').textContent = t('tickets');
       $('t-extra-lbl').textContent = t('extraLbl');
@@ -1675,18 +1716,32 @@
       $('rpanel-dispatch').classList.toggle('hidden', ui.rightTab !== 'dispatch');
       $('rpanel-gate').classList.toggle('hidden', ui.rightTab !== 'gate');
       $('rpanel-stream').classList.toggle('hidden', ui.rightTab !== 'stream');
+      $('rpanel-glossary').classList.toggle('hidden', ui.rightTab !== 'glossary');
 
       const sbadge = $('stage-status-badge');
       sbadge.textContent = statusNames[st.status] || st.status_text;
       sbadge.className = `badge ${badgeCls(st.status)}`;
 
+      const metricGlossaryMap = {
+        'Mesh Faces': 'Quad Topology',
+        'Quad Ratio': 'Quad Topology',
+        'Non-Manifold': 'Non-Manifold',
+        'Render Engine': 'Path Tracing',
+        'Texel Density': 'Texel Density',
+      };
       $('metrics-grid').innerHTML = st.metrics.map((m) => `
         <div class="metric-cell">
-          <div class="metric-label">${m.label}</div>
-          <div class="metric-val mono ${m.ok ? 'ok-text' : 'err-text'}">${m.val}</div>
-          <div class="metric-ref mono">${m.ref}</div>
+          <div class="between" style="gap:4px">
+            <div class="metric-label">${escHtml(m.label)}</div>
+            ${metricGlossaryMap[m.label] ? `<button type="button" data-mglos="${escHtml(metricGlossaryMap[m.label])}" class="btn" style="padding:0 5px;font-size:10px;line-height:1.4" title="查看术语说明">?</button>` : ''}
+          </div>
+          <div class="metric-val mono ${m.ok ? 'ok-text' : 'err-text'}">${escHtml(m.val)}</div>
+          <div class="metric-ref mono">${escHtml(m.ref)}</div>
         </div>
       `).join('');
+      $('metrics-grid').querySelectorAll('[data-mglos]').forEach((b) => {
+        b.addEventListener('click', () => window.StudioApp?.openGlossary?.(b.dataset.mglos || ''));
+      });
 
       const tkStatuses = t('ticketStatuses');
       $('tickets-count').textContent = `${st.tickets.length}`;
@@ -1771,6 +1826,7 @@
 
       renderPins();
       render3DChrome();
+      (window.StudioApp?._renderListeners || []).forEach((fn) => { try { fn(S, st); } catch {} });
     }
 
     function renderPins() {
@@ -2109,6 +2165,49 @@
       es.onerror = () => { $('top-sse-badge').textContent = t('sseReconn'); $('top-sse-badge').className = 'badge badge-warn'; };
     }
 
+    const _renderListeners = [];
+    const _sseListeners = {};
+    let _lastFocusedInput = null;
+    document.addEventListener('focusin', (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) && e.target.id !== 'glossary-search') {
+        _lastFocusedInput = e.target;
+      }
+    });
+    window.StudioApp = {
+      api,
+      toast,
+      escHtml,
+      t,
+      getState: () => ui.serverState,
+      getStage: stageObj,
+      getLang: () => ui.lang,
+      getRightTab: () => ui.rightTab,
+      getMode: () => ui.mode,
+      setMode: (mode) => { ui.mode = mode; renderAll(); },
+      switchRightTab: (tab) => { ui.rightTab = tab; renderAll(); },
+      refresh: () => renderAll(),
+      openPinComposer,
+      getInsertTarget: () => {
+        const pinBox = $('pin-composer');
+        if (pinBox && !pinBox.classList.contains('hidden')) return $('pin-note');
+        const tBrief = $('ta-brief');
+        if (tBrief && !tBrief.closest('.hidden')) return tBrief;
+        if (_lastFocusedInput && document.body.contains(_lastFocusedInput) && !_lastFocusedInput.closest('.hidden')) {
+          return _lastFocusedInput;
+        }
+        return $('dispatch-note');
+      },
+      _renderListeners,
+      onRender: (fn) => { _renderListeners.push(fn); },
+      onSSE: (eventName, fn) => {
+        if (!_sseListeners[eventName]) _sseListeners[eventName] = [];
+        _sseListeners[eventName].push(fn);
+      },
+      _emitSSE: (eventName, payload) => {
+        (_sseListeners[eventName] || []).forEach((fn) => { try { fn(payload); } catch {} });
+      },
+    };
+
     (async function boot() {
       playHelloNekoSplash(false);
       ui.serverState = await api('/api/state');
@@ -2117,5 +2216,6 @@
       loop();
     })();
   </script>
+  <script src="/static/glossary.js"></script>
 </body>
 </html>

@@ -14,6 +14,8 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
+from pipeline.studio_glossary import search_glossary
+
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_INFO: dict[str, str] = {
     "name": "hello-3dneko-studio",
@@ -780,6 +782,44 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "studio_search_glossary",
+        "description": (
+            "Search the built-in 125-term graphics, visual rendering, and AI 3D "
+            "modeling glossary by English/Chinese term, visual cue, category, domain, or stage."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Optional search text matching EN/CN term, visual cue, or mechanism.",
+                },
+                "category": {
+                    "type": "string",
+                    "description": "Optional category id (e.g. 'cat_03') or Chinese/English category name.",
+                },
+                "domain": {
+                    "type": "string",
+                    "enum": ["通用", "引擎", "生图", "3D管线"],
+                    "description": "Optional applicability domain filter.",
+                },
+                "stage": {
+                    "type": "string",
+                    "enum": ["concept_2d", "model_3d", "mesh_qc", "texture_polish", "export_qc"],
+                    "description": "Optional Studio lifecycle stage filter.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 150,
+                    "default": 15,
+                    "description": "Maximum number of matched terms to return (1..150).",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {
@@ -971,6 +1011,23 @@ def _tool_pull_dispatch(manager: Any, args: dict[str, Any]) -> Any:
     return manager.pull_dispatch(stage_id=stage_id, job_id=job_id, ack=ack)
 
 
+def _tool_search_glossary(manager: Any, args: dict[str, Any]) -> Any:
+    del manager
+    query = _opt_str(args, "query", default="") or ""
+    category = _opt_str(args, "category", default="") or ""
+    domain = _opt_str(args, "domain", default="") or ""
+    stage = _opt_str(args, "stage", default="") or ""
+    limit = _opt_int(args, "limit", default=15, minimum=1, maximum=150)
+    assert limit is not None
+    return search_glossary(
+        query=query,
+        category=category,
+        domain=domain,
+        stage=stage,
+        limit=limit,
+    )
+
+
 TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_get_state": _tool_get_state,
     "studio_list_tickets": _tool_list_tickets,
@@ -985,6 +1042,7 @@ TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_create_ticket": _tool_create_ticket,
     "studio_update_ticket": _tool_update_ticket,
     "studio_pull_dispatch": _tool_pull_dispatch,
+    "studio_search_glossary": _tool_search_glossary,
 }
 
 

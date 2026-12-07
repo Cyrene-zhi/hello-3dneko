@@ -12,11 +12,18 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pipeline.studio_glossary import search_glossary
+
 if TYPE_CHECKING:
     from pipeline.studio_server import StudioStateManager
 
 UI_HTML_PATH = Path(__file__).resolve().parent / "studio_ui.html"
+UI_STATIC_DIR = Path(__file__).resolve().parent / "studio_ui"
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_STATIC_CONTENT_TYPES = {
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+}
 
 
 def make_handler(
@@ -56,6 +63,35 @@ def make_handler(
             if path in ("/", "/index.html"):
                 html = ui_html_path().read_bytes()
                 self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", html)
+                return
+
+            if path.startswith("/static/"):
+                rel = path[len("/static/") :]
+                if rel and "/" not in rel and safe_name_re().match(rel):
+                    static_root = UI_STATIC_DIR.resolve()
+                    target = (static_root / rel).resolve()
+                    ctype = _STATIC_CONTENT_TYPES.get(target.suffix.lower())
+                    if ctype and static_root in target.parents and target.is_file():
+                        self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes())
+                        return
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "static asset not found"})
+                return
+
+            if path == "/api/glossary":
+                qs = urllib.parse.parse_qs(parsed.query)
+                raw_limit = (qs.get("limit") or ["40"])[0]
+                try:
+                    limit_val = int(raw_limit)
+                except ValueError:
+                    limit_val = 40
+                payload = search_glossary(
+                    query=(qs.get("q") or [""])[0],
+                    category=(qs.get("category") or [""])[0],
+                    domain=(qs.get("domain") or [""])[0],
+                    stage=(qs.get("stage") or [""])[0],
+                    limit=limit_val,
+                )
+                self._send_json(HTTPStatus.OK, payload)
                 return
 
             if path == "/api/state":
