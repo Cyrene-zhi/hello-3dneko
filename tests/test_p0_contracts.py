@@ -111,7 +111,10 @@ class P0ControlTests(unittest.TestCase):
 class P0BlenderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.blender = require_blender(DEFAULT_BLENDER_EXE)
+        try:
+            cls.blender = require_blender(DEFAULT_BLENDER_EXE)
+        except FileNotFoundError as exc:
+            raise unittest.SkipTest(str(exc)) from exc
 
     def fixture(self, mode, out):
         proc = subprocess.run(

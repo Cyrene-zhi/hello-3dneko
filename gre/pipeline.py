@@ -3,7 +3,6 @@
 
 import argparse
 import csv
-import hashlib
 import itertools
 import json
 import os
@@ -15,6 +14,7 @@ from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
 
+from gre.file_hash import file_hash as sha
 from gre.plan import SEMANTICS, PlanError, identifier, read_strict
 
 
@@ -24,11 +24,6 @@ FIELDS = ('asset_id input_hash annotations_hash algorithm params seed time peak_
           'decision failure_reason').split()
 CATEGORIES = {'segmentation':'分割','semantic':'语义','estimation':'估计','solver':'求解','data_fidelity':'数据保真',
               'missed_detection':'检测漏报','design_intent_conflict':'设计意图冲突'}
-
-
-def sha(path):
-    with path.open('rb') as file:
-        return hashlib.file_digest(file,'sha256').hexdigest()
 
 
 def write(path, value):

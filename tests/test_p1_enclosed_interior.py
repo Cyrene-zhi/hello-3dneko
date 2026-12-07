@@ -10,7 +10,10 @@ from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT, require_blender
 
 class EnclosedInteriorTests(unittest.TestCase):
     def test_paired_inner_shell_debris_thin_lining_and_opening(self):
-        blender = require_blender(DEFAULT_BLENDER_EXE)
+        try:
+            blender = require_blender(DEFAULT_BLENDER_EXE)
+        except FileNotFoundError as exc:
+            self.skipTest(str(exc))
         script = Path(REPO_ROOT) / "tests" / "interior_cull_fixtures.py"
         with TemporaryDirectory() as temp:
             run = subprocess.run(

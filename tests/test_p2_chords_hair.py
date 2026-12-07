@@ -12,7 +12,10 @@ from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT, require_blender
 
 class ChordAndHairContracts(unittest.TestCase):
     def test_quad_strip_and_shell_rebuild_export(self):
-        blender = require_blender(DEFAULT_BLENDER_EXE)
+        try:
+            blender = require_blender(DEFAULT_BLENDER_EXE)
+        except FileNotFoundError as exc:
+            self.skipTest(str(exc))
         script = REPO_ROOT / "tests" / "p2_chords_hair_fixtures.py"
         with TemporaryDirectory() as name:
             work = Path(name)

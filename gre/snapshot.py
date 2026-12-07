@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Content-addressed P2 snapshots and version-checked local .blend transactions."""
 
-import hashlib
 import json
 import os
 import re
@@ -14,6 +13,8 @@ from uuid import uuid4
 
 import numpy as np
 
+from gre.file_hash import file_hash
+
 
 @dataclass(frozen=True)
 class MeshSnapshot:
@@ -25,11 +26,6 @@ class MeshSnapshot:
     uv_layers: dict[str, np.ndarray]
     hashes: dict[str, object]
     unit_scale: float = 1.0
-
-
-def file_hash(path: Path) -> str:
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def write_json(path: Path, data: dict) -> None:
