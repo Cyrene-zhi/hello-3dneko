@@ -30,7 +30,7 @@ from pipeline.stages import run_stage_range  # noqa: E402
 
 
 GRE_CORE = {
-    "__init__", "collision", "denoise", "geometry", "pipeline", "plan", "plane",
+    "__init__", "collision", "denoise", "file_hash", "geometry", "pipeline", "plan", "plane",
     "qa", "ransac", "relations", "report", "snapshot",
 }
 GRE_BLENDER_WORKERS = {"blender_io", "pipeline_worker", "cli", "p3_cli", "p4_cli", "qa_cli"}

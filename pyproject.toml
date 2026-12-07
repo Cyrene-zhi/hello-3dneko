@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hello-3dneko"
 version = "0.1.0"
-description = "AI Agent-driven stylized 3D character orchestration & closed-loop autonomous retopology workflow (Open-Source Core up to Agent Retopology)."
+description = "Agent-driven stylized 3D character production, geometry validation, and closed-loop refinement."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -14,6 +14,9 @@ dependencies = [
     "requests>=2.31.0",
 ]
 
+[project.optional-dependencies]
+gre = ["numpy>=1.24"]
+
 [project.scripts]
 hello-3dneko = "run_pipeline:main"
 
@@ -21,4 +24,4 @@ hello-3dneko = "run_pipeline:main"
 py-modules = ["run_pipeline"]
 
 [tool.setuptools.packages.find]
-include = ["pipeline*"]
+include = ["pipeline*", "gre*"]

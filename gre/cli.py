@@ -2,7 +2,6 @@
 """Blender entry point for GRE P1's native, positions-only plane refinement."""
 
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -16,6 +15,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from gre import blender_io as io
+from gre.file_hash import file_hash
 from gre.geometry import (adjacency, bbox_diagonal, closed_locked_rim, distance_statistics,
                           face_edges, face_geometry, partition_region)
 from gre.plane import DegeneratePlane, fit_locked_rim, fit_plane, project_region
@@ -35,11 +35,6 @@ def parse_args() -> argparse.Namespace:
     if args.out.suffix.lower() != ".blend":
         parser.error("--out must have the .blend suffix")
     return args
-
-
-def file_hash(path: Path) -> str:
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def select_faces(plan: dict, name: str, data: io.MeshData) -> np.ndarray:
