@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hello 3DNeko Studio v0.2.0 · BY GuanXuanCS</title>
   <link rel="stylesheet" href="/static/css/base.css" />
+  <link rel="stylesheet" href="/static/css/splash.css" />
   <link rel="stylesheet" href="/static/node_studio.css" />
   <style>
     /* =================================================================
@@ -168,32 +169,6 @@
     .metric-val { font-size: 15px; font-weight: 600; margin-top: 2px; }
     .metric-ref { font-size: 12px; color: var(--fg-muted); }
 
-    /* SPLASH (to be extracted to splash.css) */
-    .splash-overlay {
-      position: fixed; inset: 0; z-index: 100;
-      background: radial-gradient(circle at 50% 46%, rgba(90, 148, 248, 0.14) 0%, rgba(150, 116, 246, 0.06) 28%, var(--bg) 68%);
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-      cursor: pointer;
-      transition: opacity 0.55s var(--ease-smooth), transform 0.55s var(--ease-smooth);
-    }
-    .splash-overlay.leaving { opacity: 0; transform: scale(1.03); pointer-events: none; }
-    .splash-wordmark {
-      font-size: 52px; font-weight: 700; letter-spacing: 0.14em; margin: 0;
-      color: var(--fg); opacity: 0; transform: translateY(10px);
-      animation: splashWord 0.85s 0.12s var(--ease-smooth) forwards;
-    }
-    @keyframes splashWord { to { opacity: 1; transform: translateY(0); letter-spacing: -0.025em; } }
-    .splash-sub {
-      font-size: 13px; color: var(--fg-secondary); letter-spacing: 0.06em;
-      opacity: 0; transform: translateY(6px);
-      animation: splashFade 0.6s 0.45s ease-out forwards;
-    }
-    .splash-skip {
-      position: absolute; bottom: 28px; font-size: 12px; color: var(--fg-muted);
-      opacity: 0; animation: splashFade 0.5s 0.65s ease-out forwards;
-    }
-    @keyframes splashFade { to { opacity: 1; transform: translateY(0); } }
-
     /* PRISM MODEL PICKER & EFFORT SLIDER (to be extracted to model_picker.css) */
     .prism-panel {
       --prism-rgb: 91, 105, 245;
@@ -241,12 +216,7 @@
   </style>
 </head>
 <body>
-  <!-- SPLASH -->
-  <div id="splash-screen" class="splash-overlay hidden" role="dialog" aria-label="Hello Neko">
-    <h1 class="splash-wordmark">Hello Neko</h1>
-    <div id="splash-sub-text" class="splash-sub">Hello 3DNeko Studio v0.2.0 · BY GuanXuanCS</div>
-    <div id="splash-skip-text" class="splash-skip">点击任意处跳过 · Click anywhere to skip</div>
-  </div>
+  <!-- @include views/splash.html -->
 
   <!-- VIEW 1: ONBOARDING GATE -->
   <div id="onboarding-view" class="gate-screen hidden">

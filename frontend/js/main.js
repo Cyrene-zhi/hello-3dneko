@@ -22,6 +22,7 @@ import {
   toggleTheme,
   ui,
 } from './core/store.js';
+import { playHelloNekoSplash } from './modules/splash.js';
 
 // Legacy v0.2 plugins (migrated into frontend/js/modules/ in upcoming commits)
 import '/static/glossary.js';
@@ -217,28 +218,6 @@ function renderPrismModelPicker(mountEl, ag, activeModel, activeEffort) {
       toast(ui.lang === 'en' ? `Probed ${total} local models` : `已探针发现 ${total} 个本机配置模型`);
     } catch (e) { toast(e.message, true); }
   });
-}
-
-function playHelloNekoSplash(force = false) {
-  if (!force && sessionStorage.getItem('hello_3dneko_splashed') === '1') return;
-  sessionStorage.setItem('hello_3dneko_splashed', '1');
-  const el = $('splash-screen');
-  if (!el) return;
-  el.classList.remove('hidden', 'leaving');
-  el.querySelectorAll('.splash-wordmark, .splash-sub, .splash-skip').forEach((node) => {
-    node.style.animation = 'none';
-    void node.offsetWidth;
-    node.style.animation = '';
-  });
-  clearTimeout(playHelloNekoSplash._t1);
-  clearTimeout(playHelloNekoSplash._t2);
-  const dismiss = () => {
-    clearTimeout(playHelloNekoSplash._t1);
-    el.classList.add('leaving');
-    playHelloNekoSplash._t2 = setTimeout(() => el.classList.add('hidden'), 520);
-  };
-  el.onclick = dismiss;
-  playHelloNekoSplash._t1 = setTimeout(dismiss, 1650);
 }
 
 function renderPins() {
