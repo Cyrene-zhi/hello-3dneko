@@ -66,6 +66,12 @@ from pipeline.studio_mcp_tools import (
     handle_mcp_rpc as _dispatch_mcp_rpc,
     inspect_retopo_progress,
 )
+from pipeline.studio_turnaround import (
+    POSE_PRESETS as TURNAROUND_POSE_PRESETS,
+    build_turnaround_prompt,
+    generate_turnaround_openai_compat,
+    ingest_turnaround_sheet,
+)
 
 SNAPSHOT_JOB_LOG_TAIL_LIMIT = 5
 _MCP_READ_ONLY_TOOLS = frozenset(
@@ -122,39 +128,84 @@ def _split_cli(raw_cmd: str) -> list[str]:
     return cleaned
 
 
-def _default_stages() -> dict[str, dict[str, Any]]:
-    def _blank_stage(sid: str, short: str) -> dict[str, Any]:
-        return {
-            "id": sid,
-            "short": short,
-            "label": "",
-            "title": short,
-            "asset_path": "",
-            "status": "pending",
-            "status_text": "待处理",
-            "default_yaw": 24,
-            "default_pitch": 12,
-            "default_pose": "rest",
-            "metrics": [
-                {"label": "Mesh Faces", "val": "-", "ref": "Run Blender", "ok": True},
-                {"label": "Quad Ratio", "val": "-", "ref": "≥ 95.0%", "ok": True},
-                {"label": "Non-Manifold", "val": "-", "ref": "Target 0", "ok": True},
-                {"label": "Render Engine", "val": "-", "ref": "Cycles", "ok": True},
-            ],
-            "snapshots": [],
-            "tickets": [],
-            "gate_checks": [
-                {"text": "Headless Blender preview & mesh telemetry verified", "ok": False},
-                {"text": "Visual inspection & geometry gates approved", "ok": False},
-            ],
-            "latest_render": None,
-            "latest_triage": None,
-        }
-
+def _blank_stage(
+    sid: str,
+    short: str,
+    *,
+    label: str = "",
+    title: str = "",
+    kind: str = "mesh_qc",
+) -> dict[str, Any]:
+    if kind == "concept_2d":
+        metrics = [
+            {"label": "3 Views", "val": "-", "ref": "Target 3", "ok": True},
+            {"label": "White BG", "val": "-", "ref": ">= 35%", "ok": True},
+            {"label": "Align Drift", "val": "-", "ref": "<= 8% H", "ok": True},
+            {"label": "3D Ready", "val": "Pending", "ref": "Slice & Gate", "ok": True},
+        ]
+        gates = [
+            {"text": "3 orthogonal views sliced on clean #FFFFFF background", "ok": False},
+            {"text": "Proportions, silhouette, and 40-deg A-pose approved for 3D modeling", "ok": False},
+        ]
+    elif kind == "model_3d":
+        metrics = [
+            {"label": "Provider", "val": "-", "ref": "BYOK 3D API", "ok": True},
+            {"label": "External ID", "val": "-", "ref": "Idempotent", "ok": True},
+            {"label": "Mesh Faces", "val": "-", "ref": "Run Blender", "ok": True},
+            {"label": "Non-Manifold", "val": "-", "ref": "Target 0", "ok": True},
+        ]
+        gates = [
+            {"text": "AI 3D mesh downloaded and inspected in headless Blender", "ok": False},
+            {"text": "Base proportions & part separation approved for topology cleanup", "ok": False},
+        ]
+    else:
+        metrics = [
+            {"label": "Mesh Faces", "val": "-", "ref": "Run Blender", "ok": True},
+            {"label": "Quad Ratio", "val": "-", "ref": "≥ 95.0%", "ok": True},
+            {"label": "Non-Manifold", "val": "-", "ref": "Target 0", "ok": True},
+            {"label": "Render Engine", "val": "-", "ref": "Cycles", "ok": True},
+        ]
+        gates = [
+            {"text": "Headless Blender preview & mesh telemetry verified", "ok": False},
+            {"text": "Visual inspection & geometry gates approved", "ok": False},
+        ]
     return {
-        "s1": _blank_stage("s1", "S1"),
-        "s2": _blank_stage("s2", "S2"),
-        "s3": _blank_stage("s3", "S3"),
+        "id": sid,
+        "short": short,
+        "label": label,
+        "title": title or short,
+        "kind": kind,
+        "asset_path": "",
+        "status": "pending",
+        "status_text": "待处理",
+        "default_yaw": 24,
+        "default_pitch": 12,
+        "default_pose": "rest",
+        "metrics": metrics,
+        "snapshots": [],
+        "tickets": [],
+        "gate_checks": gates,
+        "latest_render": None,
+        "latest_triage": None,
+        "turnaround_bundle": None,
+    }
+
+
+def _default_stages() -> dict[str, dict[str, Any]]:
+    return {
+        "s1": _blank_stage("s1", "S1", kind="mesh_qc"),
+        "s2": _blank_stage("s2", "S2", kind="mesh_qc"),
+        "s3": _blank_stage("s3", "S3", kind="mesh_qc"),
+    }
+
+
+def _lifecycle_stages() -> dict[str, dict[str, Any]]:
+    return {
+        "s0_2d": _blank_stage("s0_2d", "2D", label="三视图定型", title="2D 三视图定型", kind="concept_2d"),
+        "s1_gen": _blank_stage("s1_gen", "Gen", label="AI 3D 生成", title="AI 3D 建模生成", kind="model_3d"),
+        "s2_mesh": _blank_stage("s2_mesh", "Mesh", label="拓扑与清理", title="几何重拓扑与清理", kind="mesh_qc"),
+        "s3_tex": _blank_stage("s3_tex", "Tex", label="UV 与材质", title="UV 烘焙与高清精修", kind="texture_polish"),
+        "s4_qc": _blank_stage("s4_qc", "QC", label="绑定与终验", title="绑骨物理与导出终验", kind="export_qc"),
     }
 
 
@@ -175,6 +226,7 @@ class StudioStateManager(StudioJobs):
         self._active_procs: dict[str, subprocess.Popen[str]] = {}
 
         self.stages: dict[str, dict[str, Any]] = _default_stages()
+        self.workflow_preset: str = "classic_3"
         self.active_stage: str = "s1"
         self.custom_agents: list[dict[str, Any]] = []
         self.active_agent: str = "mcp_bridge"
@@ -220,6 +272,11 @@ class StudioStateManager(StudioJobs):
             return
         try:
             raw = json.loads(self.state_file.read_text(encoding="utf-8"))
+            if raw.get("workflow_preset") in ("classic_3", "lifecycle_5"):
+                self.workflow_preset = str(raw["workflow_preset"])
+                if self.workflow_preset == "lifecycle_5":
+                    self.stages = _lifecycle_stages()
+                    self.active_stage = "s0_2d"
             if isinstance(raw.get("active_stage"), str) and raw["active_stage"] in self.stages:
                 self.active_stage = raw["active_stage"]
             if isinstance(raw.get("active_agent"), str):
@@ -248,6 +305,9 @@ class StudioStateManager(StudioJobs):
                             "asset_path",
                             "latest_render",
                             "latest_triage",
+                            "turnaround_bundle",
+                            "metrics",
+                            "kind",
                         ):
                             if key in sdata:
                                 self.stages[sid][key] = sdata[key]
@@ -279,6 +339,7 @@ class StudioStateManager(StudioJobs):
     def _save_persisted(self) -> None:
         payload = {
             "updated_at": now_iso(),
+            "workflow_preset": self.workflow_preset,
             "active_stage": self.active_stage,
             "active_agent": self.active_agent,
             "active_models": self.active_models,
@@ -450,6 +511,7 @@ class StudioStateManager(StudioJobs):
             if not any(a["id"] == self.active_agent for a in agents):
                 self.active_agent = "mcp_bridge"
             return {
+                "workflow_preset": self.workflow_preset,
                 "active_stage": self.active_stage,
                 "active_agent": self.active_agent,
                 "active_models": copy.deepcopy(self.active_models),
@@ -460,6 +522,7 @@ class StudioStateManager(StudioJobs):
                 "blender": copy.deepcopy(self.blender_info),
                 "agents": copy.deepcopy(agents),
                 "stages": copy.deepcopy(self.stages),
+                "turnaround_presets": copy.deepcopy(TURNAROUND_POSE_PRESETS),
                 "logs": copy.deepcopy(self.logs[:60]),
                 "mcp_queue_len": len(self.mcp_queue),
                 "mcp_dispatch_hold": self.mcp_dispatch_hold,
@@ -565,6 +628,164 @@ class StudioStateManager(StudioJobs):
             self._save_persisted()
         self.broadcast("state", self.snapshot_state())
         return self.snapshot_state()
+
+    def apply_workflow_preset(self, preset_id: str) -> dict[str, Any]:
+        pid = str(preset_id or "").strip()
+        if pid not in ("classic_3", "lifecycle_5"):
+            raise ValueError("Unsupported workflow preset (expected 'classic_3' or 'lifecycle_5')")
+        with self._lock:
+            if self.workflow_preset != pid:
+                self.workflow_preset = pid
+                self.stages = _lifecycle_stages() if pid == "lifecycle_5" else _default_stages()
+                self.active_stage = next(iter(self.stages.keys()))
+                self._save_persisted()
+        self.add_log("STAGE", f"已切换工作流模板 -> {'全生命周期 5 阶段' if pid == 'lifecycle_5' else '经典 3 阶段'}")
+        snap = self.snapshot_state()
+        self.broadcast("state", snap)
+        return snap
+
+    def register_turnaround(
+        self,
+        *,
+        stage_id: str | None = None,
+        image_path: str = "",
+        image_data_url: str = "",
+        breakdown_path: str = "",
+        part_names: list[str] | None = None,
+        brief: str = "",
+        pose_preset: str = "apose_40",
+        prompt_used: str = "",
+        source_kind: str = "upload",
+    ) -> dict[str, Any]:
+        sid = self.resolve_stage_id(stage_id)
+        bundle = ingest_turnaround_sheet(
+            self.workspace_dir,
+            src_path=Path(image_path) if str(image_path or "").strip() else None,
+            image_data_url=str(image_data_url or ""),
+            breakdown_path=Path(breakdown_path) if str(breakdown_path or "").strip() else None,
+            part_names=part_names,
+            brief=brief,
+            pose_preset=pose_preset,
+            prompt_used=prompt_used,
+            source_kind=source_kind,
+        )
+        pref = bundle["preflight"]
+        checks = pref.get("checks") or []
+        with self._lock:
+            st = self.stages[sid]
+            st["turnaround_bundle"] = bundle
+            st["status"] = "review"
+            st["status_text"] = "三视图待审" if bundle["ready_for_3d"] else "三视图需修正"
+            st["metrics"] = [
+                {
+                    "label": c["label"],
+                    "val": c["val"],
+                    "ref": c["ref"],
+                    "ok": bool(c["ok"]),
+                }
+                for c in checks[:4]
+            ]
+            if st.get("gate_checks"):
+                st["gate_checks"][0]["ok"] = bool(bundle["ready_for_3d"])
+            snap_id = f"TRN-{len(st['snapshots']) + 1:02d}"
+            st["snapshots"].append(
+                {
+                    "id": snap_id,
+                    "label": f"Turnaround ({len(bundle['views'])} views)",
+                    "time": time.strftime("%H:%M:%S"),
+                    "kind": "turnaround_2d",
+                    "run_id": bundle["run_id"],
+                }
+            )
+            job_id = f"TRN-{uuid.uuid4().hex[:6].upper()}"
+            self.jobs[job_id] = {
+                "id": job_id,
+                "kind": "turnaround_slice",
+                "category": "turnaround_2d",
+                "provider": source_kind,
+                "source": "mcp" if source_kind == "mcp_agent" else "ui",
+                "stage_id": sid,
+                "status": "completed",
+                "started_at": now_iso(),
+                "finished_at": now_iso(),
+                "progress": {
+                    "phase": "ready" if bundle["ready_for_3d"] else "needs_review",
+                    "percent": 100,
+                    "detail": f"{len(bundle['views'])} views sliced · drift {pref['top_align_drift_px']}px",
+                },
+                "result": {"run_id": bundle["run_id"], "ready_for_3d": bundle["ready_for_3d"]},
+            }
+            self._save_persisted()
+            self._save_persisted_jobs()
+        self.add_log(
+            "2D-VIEW",
+            f"[{sid.upper()}] 三视图切片与体检完成：{len(bundle['views'])} 视图，白底 {round(pref['white_bg_ratio'] * 100, 1)}%，对齐偏差 {max(pref['top_align_drift_px'], pref['bottom_align_drift_px'])}px",
+        )
+        self.broadcast("turnaround_ready", {"stage_id": sid, "bundle": bundle})
+        self.broadcast("state", self.snapshot_state())
+        return {"stage_id": sid, "bundle": bundle, "snapshot_id": snap_id}
+
+    def start_turnaround_generation(
+        self,
+        *,
+        stage_id: str | None = None,
+        brief: str = "",
+        pose_preset: str = "apose_40",
+        style_notes: str = "",
+        glossary_terms: list[str] | None = None,
+        part_names: list[str] | None = None,
+        channel: str = "agent",
+        mode: str = "dry_run",
+        base_url: str = "",
+        model: str = "gpt-image-1",
+        size: str = "1536x1024",
+        api_key_env: str = "HELLO_3DNEKO_IMAGE_API_KEY",
+    ) -> dict[str, Any]:
+        sid = self.resolve_stage_id(stage_id)
+        composed = build_turnaround_prompt(
+            brief=brief,
+            pose_preset=pose_preset,
+            style_notes=style_notes,
+            glossary_terms=glossary_terms,
+            part_names=part_names,
+        )
+        ch = str(channel or "agent").strip().lower()
+        if ch == "agent":
+            instruction = (
+                f"{composed['prompt']}\n\n"
+                "Save the final orthogonal 3-view turnaround PNG and register it back into Studio via "
+                f"MCP tool `studio_register_turnaround(stage_id='{sid}', image_path='<output.png>')`."
+            )
+            dispatched = self.dispatch_to_agent(stage_id=sid, instruction=instruction, mode=mode)
+            return {"channel": "agent", "composed": composed, "dispatch": dispatched}
+
+        if ch == "openai_compat":
+            is_dry = str(mode).strip().lower() != "live"
+            res = generate_turnaround_openai_compat(
+                workspace_dir=self.workspace_dir,
+                prompt=composed["prompt"],
+                breaker=self.breaker,
+                base_url=base_url,
+                model=model,
+                size=size,
+                api_key_env=api_key_env,
+                dry_run=is_dry,
+            )
+            if is_dry:
+                self.add_log("2D-PLAN", f"[{sid.upper()}] 三视图 BYOK 图像接口预演就绪 ({res['endpoint']})")
+                self.broadcast("state", self.snapshot_state())
+                return {"channel": "openai_compat", "composed": composed, "plan": res}
+            reg = self.register_turnaround(
+                stage_id=sid,
+                image_path=res["source_path"],
+                brief=brief,
+                pose_preset=pose_preset,
+                prompt_used=composed["prompt"],
+                source_kind="openai_compat_api",
+            )
+            return {"channel": "openai_compat", "composed": composed, **reg}
+
+        raise ValueError(f"Unsupported turnaround channel: {channel}")
 
     def select_agent(self, agent_id: str) -> dict[str, Any]:
         with self._lock:

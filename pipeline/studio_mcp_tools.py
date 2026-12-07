@@ -849,6 +849,44 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "studio_register_turnaround",
+        "description": (
+            "Register a generated 2D orthogonal turnaround sheet (and optional modular "
+            "breakdown sheet), auto-slice 1024px white-BG views, run alignment preflight, "
+            "and wake the Studio human approval gate."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "image_path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Local path to the horizontal 3-view turnaround PNG/JPG/WebP.",
+                },
+                "stage_id": {
+                    "type": "string",
+                    "description": "Optional target stage id (defaults to active stage).",
+                },
+                "breakdown_path": {
+                    "type": "string",
+                    "description": "Optional modular garment/prop breakdown sheet path.",
+                },
+                "brief": {
+                    "type": "string",
+                    "description": "Optional design brief summary.",
+                },
+                "pose_preset": {
+                    "type": "string",
+                    "enum": ["apose_40", "tpose", "prop_ortho"],
+                    "default": "apose_40",
+                    "description": "Pose preset used for this turnaround.",
+                },
+            },
+            "required": ["image_path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {
@@ -1065,6 +1103,22 @@ def _tool_list_mcp_activity(manager: Any, args: dict[str, Any]) -> Any:
     return manager.list_mcp_activity(limit=limit, tool_name=tool_name, status=status)
 
 
+def _tool_register_turnaround(manager: Any, args: dict[str, Any]) -> Any:
+    image_path = _require_str(args, "image_path")
+    stage_id = _opt_str(args, "stage_id") or None
+    breakdown_path = _opt_str(args, "breakdown_path", default="") or ""
+    brief = _opt_str(args, "brief", default="") or ""
+    pose_preset = _opt_str(args, "pose_preset", default="apose_40") or "apose_40"
+    return manager.register_turnaround(
+        stage_id=stage_id,
+        image_path=image_path,
+        breakdown_path=breakdown_path,
+        brief=brief,
+        pose_preset=pose_preset,
+        source_kind="mcp_agent",
+    )
+
+
 TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_get_state": _tool_get_state,
     "studio_list_tickets": _tool_list_tickets,
@@ -1081,6 +1135,7 @@ TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_pull_dispatch": _tool_pull_dispatch,
     "studio_search_glossary": _tool_search_glossary,
     "studio_list_mcp_activity": _tool_list_mcp_activity,
+    "studio_register_turnaround": _tool_register_turnaround,
 }
 
 

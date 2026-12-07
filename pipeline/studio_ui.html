@@ -618,7 +618,13 @@
           </div>
         </div>
 
-        <nav class="stepper" id="stage-stepper" aria-label="Pipeline Stages"></nav>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <nav class="stepper" id="stage-stepper" aria-label="Pipeline Stages"></nav>
+          <div class="row" style="gap:3px">
+            <button id="btn-preset-classic" type="button" class="btn btn-active" style="padding:3px 7px;font-size:11px" title="经典 S1-S3 通用槽位">3 步</button>
+            <button id="btn-preset-lifecycle" type="button" class="btn" style="padding:3px 7px;font-size:11px" title="2D三视图 -> AI 3D -> 拓扑 -> UV -> 终验">全流程 5 步</button>
+          </div>
+        </div>
 
         <div class="row" style="flex-wrap:wrap">
           <button id="btn-open-glossary" type="button" class="btn" title="125+ 图形学与 3D 术语库（快捷键 K）">术语库 (K)</button>
@@ -698,6 +704,38 @@
     <main class="workspace">
       <!-- LEFT RAIL -->
       <aside class="col-left">
+        <section id="left-turnaround-card" class="panel-sec stack hidden">
+          <div class="sec-head" style="margin-bottom:0">
+            <h2 class="sec-title">2D 三视图制造工坊</h2>
+            <span class="badge badge-ok" style="font-size:10px">40° A-Pose</span>
+          </div>
+          <div class="stack" style="gap:6px">
+            <input id="ta-file-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            <button id="btn-ta-upload" type="button" class="btn btn-primary btn-full">上传三视图 PNG 自动切片体检</button>
+            <div class="row" style="gap:4px">
+              <input id="ta-local-path" class="input mono" placeholder="或填本机三视图路径..." />
+              <button id="btn-ta-ingest-path" type="button" class="btn" style="flex-shrink:0">载入</button>
+            </div>
+            <label for="ta-brief" style="font-size:11px;color:var(--fg-secondary)">设计简报（可从术语库点词自动插入）</label>
+            <textarea id="ta-brief" class="textarea" rows="2" placeholder="例：蓝紫渐变发色二次元角色，40度开放 A-Pose，纯白底正交三视图..."></textarea>
+            <div class="grid-2">
+              <select id="ta-pose" class="select">
+                <option value="apose_40">40° A-Pose</option>
+                <option value="tpose">T-Pose</option>
+                <option value="prop_ortho">道具正交三视图</option>
+              </select>
+              <select id="ta-channel" class="select">
+                <option value="agent">发给当前 Agent</option>
+                <option value="openai_compat">BYOK 图像 API</option>
+              </select>
+            </div>
+            <div class="grid-2">
+              <button id="btn-ta-generate" type="button" class="btn btn-primary">生成三视图</button>
+              <button id="btn-ta-copy-prompt" type="button" class="btn">复制提示词</button>
+            </div>
+          </div>
+        </section>
+
         <section class="panel-sec stack">
           <div class="sec-head" style="margin-bottom:0">
             <h2 id="t-bl-panel" class="sec-title">无头 Blender 实机控制</h2>
@@ -733,7 +771,7 @@
         <section class="panel-sec">
           <div class="sec-head">
             <h2 id="t-stages" class="sec-title">管线阶段</h2>
-            <span class="mono muted-text" style="font-size:12px">3</span>
+            <span id="left-stages-count" class="mono muted-text" style="font-size:12px">3</span>
           </div>
           <div id="left-stages" class="stack" style="gap:4px"></div>
         </section>
@@ -751,6 +789,9 @@
       <section class="col-center">
         <div class="stage-bar">
           <div class="row" style="flex-wrap:wrap" role="tablist">
+            <button type="button" data-mode="turnaround2d" class="btn mode-btn">
+              <span id="t-mode-2d">2D 三视图工坊</span>
+            </button>
             <button type="button" data-mode="blender_live" class="btn mode-btn">
               <svg class="ic ic-sm ic-layers" viewBox="0 0 24 24">
                 <polygon class="lt" points="12 2 2 7 12 12 22 7 12 2"/>
@@ -777,6 +818,26 @@
               <span id="pin-mode-label">圈注打点（P）</span>
             </button>
             <button id="btn-pins-vis" type="button" class="btn">隐藏图钉</button>
+          </div>
+        </div>
+
+        <div id="panel-turnaround2d" class="hidden stack" style="flex:1;gap:0">
+          <div class="sub-bar" style="flex-wrap:wrap;gap:6px">
+            <div id="ta-checks-bar" class="row" style="flex-wrap:wrap;gap:5px"></div>
+            <button id="btn-ta-send-3d" type="button" class="btn btn-primary hidden" style="padding:4px 10px;font-size:12px">送入 AI 3D 建模 →</button>
+          </div>
+          <div class="viewport-box" id="ta-stage-box" style="flex-direction:column;gap:10px;padding:12px">
+            <div id="ta-empty" style="text-align:center;max-width:440px;padding:24px" class="stack">
+              <div style="font-size:15px;font-weight:600">2D 三视图制造与体检舞台</div>
+              <p style="font-size:13px;color:var(--fg-secondary);margin:0">
+                在左侧直接上传已有三视图 PNG，或写一句角色/道具简报交由 Agent / 图像接口生成；系统会自动切出 3 张 1024px 白底图并检测对齐精度，支持直接打图钉修改。
+              </p>
+            </div>
+            <div id="ta-gallery" class="hidden stack" style="width:100%;height:100%;align-items:center;justify-content:center;gap:10px">
+              <img id="ta-main-img" alt="2D Turnaround View" style="max-width:100%;max-height:430px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--border)" draggable="false" />
+              <div id="ta-slices-strip" class="row" style="flex-wrap:wrap;justify-content:center;gap:6px"></div>
+            </div>
+            <div id="ta-pins-layer" class="pins-layer"></div>
           </div>
         </div>
 
@@ -1687,10 +1748,12 @@
         });
       });
 
+      const stCountEl = $('left-stages-count');
+      if (stCountEl) stCountEl.textContent = String(Object.keys(S.stages).length);
       $('left-stages').innerHTML = Object.values(S.stages).map((s) => `
         <button type="button" data-lst="${s.id}" class="list-item ${s.id === S.active_stage ? 'active' : ''}">
           <div class="between" style="width:100%">
-            <span class="mono" style="font-size:13px;font-weight:600">${s.short}</span>
+            <span class="mono" style="font-size:13px;font-weight:600">${escHtml(s.short)}${s.label ? ` · ${escHtml(s.label)}` : ''}</span>
             <span class="badge ${badgeCls(s.status)}">${statusNames[s.status] || s.status_text}</span>
           </div>
         </button>
@@ -1870,6 +1933,8 @@
       };
       drawInto($('live-pins-layer'));
       drawInto($('v3d-pins-layer'));
+      const taPins = $('ta-pins-layer');
+      if (taPins) drawInto(taPins);
     }
 
     function render3DChrome() {
@@ -2188,6 +2253,9 @@
       es.addEventListener('job', (ev) => {
         try { window.StudioApp?._emitSSE?.('job', JSON.parse(ev.data)); } catch {}
       });
+      es.addEventListener('turnaround_ready', (ev) => {
+        try { window.StudioApp?._emitSSE?.('turnaround_ready', JSON.parse(ev.data)); } catch {}
+      });
       es.onerror = () => { $('top-sse-badge').textContent = t('sseReconn'); $('top-sse-badge').className = 'badge badge-warn'; };
     }
 
@@ -2244,5 +2312,6 @@
   </script>
   <script src="/static/glossary.js"></script>
   <script src="/static/monitor.js"></script>
+  <script src="/static/turnaround.js"></script>
 </body>
 </html>

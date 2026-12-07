@@ -293,3 +293,102 @@ def make_contact_sheet(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_path, "PNG")
     return out_path
+
+
+def inspect_turnaround_sheet(
+    src_path: Path,
+    *,
+    threshold: int = 246,
+    min_width: int = 30,
+    merge_gap: int = 45,
+) -> dict[str, Any]:
+    """Pure-Pillow preflight check for a horizontal 3-view turnaround sheet."""
+    src = Image.open(src_path).convert("RGB")
+    step = 2
+    sw, sh, mask = _active_mask_grid(src, threshold=threshold, step=step)
+    total_px = max(1, sw * sh)
+    fg_px = sum(1 for v in mask if v)
+    white_bg_ratio = round(1.0 - (fg_px / total_px), 4)
+
+    col_active = [any(mask[y * sw + x] for y in range(sh)) for x in range(sw)]
+    segs: list[tuple[int, int]] = []
+    in_seg = False
+    start_x = 0
+    for sx, active in enumerate(col_active):
+        if active and not in_seg:
+            in_seg, start_x = True, sx * step
+        elif not active and in_seg:
+            in_seg = False
+            end_x = sx * step
+            if end_x - start_x >= min_width:
+                segs.append((start_x, end_x))
+    if in_seg and src.width - start_x >= min_width:
+        segs.append((start_x, src.width))
+
+    merged: list[tuple[int, int]] = []
+    for x0, x1 in segs:
+        if merged and x0 - merged[-1][1] < merge_gap:
+            merged[-1] = (merged[-1][0], x1)
+        else:
+            merged.append((x0, x1))
+
+    view_boxes: list[dict[str, int]] = []
+    for x0, x1 in merged:
+        sx0, sx1 = max(0, x0 // step), min(sw, (x1 + step - 1) // step)
+        active_ys = [sy for sy in range(sh) if any(mask[sy * sw + sx] for sx in range(sx0, sx1))]
+        if not active_ys:
+            continue
+        y0 = min(active_ys) * step
+        y1 = min(src.height, (max(active_ys) + 1) * step)
+        view_boxes.append({"x0": x0, "y0": y0, "x1": x1, "y1": y1, "width": x1 - x0, "height": y1 - y0})
+
+    if len(view_boxes) >= 2:
+        top_drift = max(b["y0"] for b in view_boxes) - min(b["y0"] for b in view_boxes)
+        bot_drift = max(b["y1"] for b in view_boxes) - min(b["y1"] for b in view_boxes)
+    else:
+        top_drift = 0
+        bot_drift = 0
+
+    max_drift = max(top_drift, bot_drift)
+    drift_limit = max(24, int(round(src.height * 0.08)))
+    checks = [
+        {
+            "id": "views_count",
+            "label": "3 Orthogonal Views",
+            "ok": len(view_boxes) == 3,
+            "val": f"{len(view_boxes)} views",
+            "ref": "Target 3 (F/S/B)",
+        },
+        {
+            "id": "white_bg",
+            "label": "Clean #FFFFFF BG",
+            "ok": white_bg_ratio >= 0.35,
+            "val": f"{round(white_bg_ratio * 100, 1)}%",
+            "ref": ">= 35%",
+        },
+        {
+            "id": "vertical_align",
+            "label": "Head/Foot Align",
+            "ok": len(view_boxes) >= 2 and max_drift <= drift_limit,
+            "val": f"{max_drift} px",
+            "ref": f"<= {drift_limit} px",
+        },
+        {
+            "id": "resolution",
+            "label": "Sheet Resolution",
+            "ok": src.width >= 512 and src.height >= 256,
+            "val": f"{src.width}x{src.height}",
+            "ref": ">= 512x256",
+        },
+    ]
+    return {
+        "image_size": [src.width, src.height],
+        "white_bg_ratio": white_bg_ratio,
+        "detected_views": len(view_boxes),
+        "top_align_drift_px": top_drift,
+        "bottom_align_drift_px": bot_drift,
+        "drift_limit_px": drift_limit,
+        "view_boxes": view_boxes,
+        "checks": checks,
+        "passed": all(c["ok"] for c in checks),
+    }

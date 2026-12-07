@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pipeline.studio_glossary import search_glossary
+from pipeline.studio_turnaround import build_turnaround_prompt
 
 if TYPE_CHECKING:
     from pipeline.studio_server import StudioStateManager
@@ -179,6 +180,25 @@ def make_handler(
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "render file not found"})
                 return
 
+            if path.startswith("/api/workspace/media/"):
+                parts = path[len("/api/workspace/media/") :].split("/")
+                if len(parts) == 3 and parts[0] in ("turnarounds", "modeling") and all(safe_name_re().match(p) for p in parts):
+                    bucket_root = (manager.workspace_dir / parts[0]).resolve()
+                    target = (bucket_root / parts[1] / parts[2]).resolve()
+                    media_types = {
+                        ".png": "image/png",
+                        ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg",
+                        ".webp": "image/webp",
+                        ".json": "application/json; charset=utf-8",
+                    }
+                    ctype = media_types.get(target.suffix.lower())
+                    if ctype and bucket_root in target.parents and target.is_file():
+                        self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes())
+                        return
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "workspace media file not found"})
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
         def do_POST(self) -> None:  # noqa: N802
@@ -207,6 +227,60 @@ def make_handler(
 
                 if path == "/api/stage/select":
                     self._send_json(HTTPStatus.OK, manager.select_stage(str(body.get("stage_id", ""))))
+                    return
+
+                if path == "/api/workflow/preset":
+                    self._send_json(HTTPStatus.OK, manager.apply_workflow_preset(str(body.get("preset", ""))))
+                    return
+
+                if path == "/api/turnaround/prompt":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        build_turnaround_prompt(
+                            brief=str(body.get("brief", "")),
+                            pose_preset=str(body.get("pose_preset", "apose_40")),
+                            style_notes=str(body.get("style_notes", "")),
+                            glossary_terms=body.get("glossary_terms") if isinstance(body.get("glossary_terms"), list) else None,
+                            part_names=body.get("part_names") if isinstance(body.get("part_names"), list) else None,
+                        ),
+                    )
+                    return
+
+                if path == "/api/turnaround/ingest":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.register_turnaround(
+                            stage_id=body.get("stage_id"),
+                            image_path=str(body.get("image_path", "")),
+                            image_data_url=str(body.get("image_data_url", "")),
+                            breakdown_path=str(body.get("breakdown_path", "")),
+                            part_names=body.get("part_names") if isinstance(body.get("part_names"), list) else None,
+                            brief=str(body.get("brief", "")),
+                            pose_preset=str(body.get("pose_preset", "apose_40")),
+                            prompt_used=str(body.get("prompt", "")),
+                            source_kind=str(body.get("source_kind", "upload")),
+                        ),
+                    )
+                    return
+
+                if path == "/api/turnaround/generate":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.start_turnaround_generation(
+                            stage_id=body.get("stage_id"),
+                            brief=str(body.get("brief", "")),
+                            pose_preset=str(body.get("pose_preset", "apose_40")),
+                            style_notes=str(body.get("style_notes", "")),
+                            glossary_terms=body.get("glossary_terms") if isinstance(body.get("glossary_terms"), list) else None,
+                            part_names=body.get("part_names") if isinstance(body.get("part_names"), list) else None,
+                            channel=str(body.get("channel", "agent")),
+                            mode=str(body.get("mode", "dry_run")),
+                            base_url=str(body.get("base_url", "")),
+                            model=str(body.get("model", "gpt-image-1")),
+                            size=str(body.get("size", "1536x1024")),
+                            api_key_env=str(body.get("api_key_env", "HELLO_3DNEKO_IMAGE_API_KEY")),
+                        ),
+                    )
                     return
 
                 if path == "/api/agents/select":
