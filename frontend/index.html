@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hello 3DNeko Studio v0.2.0 · BY GuanXuanCS</title>
+  <link rel="stylesheet" href="/static/css/base.css" />
+  <link rel="stylesheet" href="/static/node_studio.css" />
+  <style>
+    /* =================================================================
+       FIRST-RUN ONBOARDING DEPLOYMENT GATE (to be extracted to onboarding.css)
+       ================================================================= */
+    .gate-screen {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(91, 105, 245, 0.14) 0%, transparent 52%),
+        var(--bg);
+      display: flex; flex-direction: column;
+    }
+    .gate-topbar {
+      max-width: 980px; width: 100%; margin: 0 auto;
+      padding: 18px 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .gate-main {
+      flex: 1; max-width: 980px; width: 100%; margin: 0 auto;
+      padding: 24px 20px 44px; display: flex; flex-direction: column; gap: 18px; justify-content: center;
+    }
+    .agent-prompt-box {
+      border: 1.5px solid var(--primary);
+      background: var(--card);
+      border-radius: 14px;
+      padding: 20px 22px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .agent-prompt-headline {
+      font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin: 0; color: var(--fg);
+      line-height: 1.35;
+    }
+    .howto-strip {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px; border-radius: 10px;
+      background: var(--selected-bg); border: 1px solid var(--primary);
+      font-size: 14px; font-weight: 600; color: var(--fg);
+    }
+    .prompt-code {
+      margin: 0; padding: 12px 14px; border-radius: 10px;
+      background: var(--code-bg); border: 1px solid var(--border);
+      font-family: var(--font-mono); font-size: 12px; color: var(--fg-secondary);
+      white-space: pre-wrap; word-break: break-word; line-height: 1.55;
+    }
+    .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 780px) { .check-grid { grid-template-columns: 1fr; } }
+    .check-card {
+      min-width: 0;
+      padding: 16px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--card); display: flex; flex-direction: column; gap: 12px;
+    }
+    .check-card.ok { border-color: var(--success); }
+    .gate-footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding-top: 8px;
+    }
+
+    /* TOPBAR & DRAWER (to be extracted to topbar.css) */
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--sidebar); border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1680px; margin: 0 auto; padding: 7px 14px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: var(--primary); color: var(--primary-fg);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .brand-title { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 12px; color: var(--fg-secondary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .stepper { display: flex; align-items: center; gap: 4px; overflow-x: auto; max-width: 100%; }
+    .step-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+      border-radius: 8px; border: 1px solid transparent; background: transparent;
+      color: var(--fg-secondary); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+      transition: background-color 0.16s, color 0.16s;
+    }
+    .step-btn:hover { background: var(--hover); color: var(--fg); }
+    .step-btn.active { background: var(--primary); color: var(--primary-fg); }
+
+    .drawer {
+      position: absolute; left: 16px; right: 16px; top: calc(100% + 6px);
+      max-width: 920px; margin: 0 auto; z-index: 45;
+      border: 1px solid var(--border-strong); border-radius: 13px;
+      background: var(--sidebar);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.50);
+    }
+    [data-theme="light"] .drawer { box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14); }
+    .drawer-inner { padding: 8px 11px; display: flex; flex-direction: column; gap: 6px; }
+    .agent-grid { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
+    .agent-card {
+      flex: 0 0 auto; text-align: left; padding: 5px 8px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card); color: var(--fg);
+      cursor: pointer; transition: background-color 0.18s var(--ease-smooth), border-color 0.18s var(--ease-smooth), transform 0.14s var(--ease-smooth);
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    }
+    .agent-card:hover { background: var(--hover); border-color: var(--border-strong); }
+    .agent-card.selected { background: var(--selected-bg); border-color: var(--primary); }
+    .agent-card-name { font-size: 12px; font-weight: 600; color: var(--fg); }
+    .agent-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; background: var(--warning); }
+    .agent-dot.ok { background: var(--success); box-shadow: 0 0 6px rgba(52, 211, 153, 0.65); }
+
+    /* VIEWPORT & PINS (to be extracted to viewport.css) */
+    .stage-bar {
+      padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--card);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .sub-bar {
+      padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--sidebar);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .viewport-box {
+      position: relative; flex: 1; min-height: 490px;
+      background: radial-gradient(circle at 50% 42%, rgba(91, 105, 245, 0.11) 0%, var(--bg) 74%);
+      overflow: hidden; user-select: none; display: flex; align-items: center; justify-content: center;
+    }
+    .viewport-hud {
+      position: absolute; top: 12px; left: 12px; pointer-events: none;
+      background: rgba(16, 22, 34, 0.86); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #dbe5f4;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    [data-theme="light"] .viewport-hud { background: rgba(255, 255, 255, 0.92); color: #1e293b; }
+
+    .pins-layer { position: absolute; inset: 0; pointer-events: none; }
+    .pin-dot-btn {
+      position: relative; pointer-events: auto; width: 26px; height: 26px; border-radius: 999px;
+      border: 2px solid var(--bg); background: var(--error); color: #fff;
+      font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+    .pin-dot-btn.focused { background: var(--primary); }
+    .pin-sheet {
+      position: absolute; left: 16px; right: 16px; bottom: 52px; z-index: 20;
+      max-width: 560px; margin: 0 auto; padding: 14px; border-radius: 12px;
+      border: 1px solid var(--primary); background: var(--card);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    }
+
+    /* RIGHT RAIL TABS & METRICS (to be extracted to right_rail.css) */
+    .tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; gap: 4px; }
+    .tab {
+      display: inline-flex; align-items: center; gap: 6px; padding: 10px 12px;
+      border: none; border-bottom: 2px solid transparent; background: transparent;
+      color: var(--fg-muted); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .tab:hover { color: var(--fg); }
+    .tab.active { color: var(--fg); border-bottom-color: var(--primary); }
+
+    .metrics-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+      background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    .metric-cell { background: var(--bg); padding: 9px 11px; }
+    .metric-label { font-size: 12px; color: var(--fg-secondary); }
+    .metric-val { font-size: 15px; font-weight: 600; margin-top: 2px; }
+    .metric-ref { font-size: 12px; color: var(--fg-muted); }
+
+    /* SPLASH (to be extracted to splash.css) */
+    .splash-overlay {
+      position: fixed; inset: 0; z-index: 100;
+      background: radial-gradient(circle at 50% 46%, rgba(90, 148, 248, 0.14) 0%, rgba(150, 116, 246, 0.06) 28%, var(--bg) 68%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      cursor: pointer;
+      transition: opacity 0.55s var(--ease-smooth), transform 0.55s var(--ease-smooth);
+    }
+    .splash-overlay.leaving { opacity: 0; transform: scale(1.03); pointer-events: none; }
+    .splash-wordmark {
+      font-size: 52px; font-weight: 700; letter-spacing: 0.14em; margin: 0;
+      color: var(--fg); opacity: 0; transform: translateY(10px);
+      animation: splashWord 0.85s 0.12s var(--ease-smooth) forwards;
+    }
+    @keyframes splashWord { to { opacity: 1; transform: translateY(0); letter-spacing: -0.025em; } }
+    .splash-sub {
+      font-size: 13px; color: var(--fg-secondary); letter-spacing: 0.06em;
+      opacity: 0; transform: translateY(6px);
+      animation: splashFade 0.6s 0.45s ease-out forwards;
+    }
+    .splash-skip {
+      position: absolute; bottom: 28px; font-size: 12px; color: var(--fg-muted);
+      opacity: 0; animation: splashFade 0.5s 0.65s ease-out forwards;
+    }
+    @keyframes splashFade { to { opacity: 1; transform: translateY(0); } }
+
+    /* PRISM MODEL PICKER & EFFORT SLIDER (to be extracted to model_picker.css) */
+    .prism-panel {
+      --prism-rgb: 91, 105, 245;
+      border-radius: 10px; border: 1px solid var(--border); background: var(--card);
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .prism-top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .model-strip-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .model-strip { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; padding: 2px 1px 4px; scrollbar-width: thin; }
+    .model-chip {
+      flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--code-bg);
+      color: var(--fg); cursor: pointer; font-family: var(--font-mono); font-size: 12px; font-weight: 500;
+      white-space: nowrap; transition: border-color 0.14s, background-color 0.14s, box-shadow 0.14s;
+    }
+    .model-chip:hover { border-color: rgba(var(--tile-rgb, 91, 105, 245), 0.75); background: var(--hover); }
+    .model-chip.is-selected {
+      border-color: rgba(var(--tile-rgb, 91, 105, 245), 0.95);
+      background: rgba(var(--tile-rgb, 91, 105, 245), 0.18);
+      color: var(--fg); font-weight: 700;
+      box-shadow: 0 0 0 1px rgba(var(--tile-rgb, 91, 105, 245), 0.35);
+    }
+    .model-chip-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; background: rgb(var(--tile-rgb, 91, 105, 245)); }
+    .prism-probed-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--success); flex-shrink: 0; }
+    .effort-inline { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .effort-slider-col { display: flex; flex-direction: column; gap: 3px; min-width: 180px; }
+    .effort-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px; background: var(--border-strong); outline: none; cursor: pointer; }
+    .effort-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 999px;
+      background: rgb(var(--prism-rgb)); border: 2px solid var(--bg);
+      box-shadow: 0 0 0 2px rgba(var(--prism-rgb), 0.35); cursor: pointer; transition: transform 0.12s ease;
+    }
+    .effort-slider::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    .effort-slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: 999px; background: rgb(var(--prism-rgb)); border: 2px solid var(--bg); cursor: pointer; }
+    .effort-ticks { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--fg-muted); }
+    .effort-tick-btn { border: none; background: transparent; padding: 0 2px; cursor: pointer; color: var(--fg-muted); font-size: 11px; }
+    .effort-tick-btn:hover { color: var(--fg); }
+    .effort-tick-btn.is-active { color: var(--fg); font-weight: 700; }
+    .prism-custom-inline { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .prism-custom-inline .input { width: 156px; padding: 4px 8px; font-size: 11px; }
+    @media (max-width: 720px) {
+      .model-strip-row { flex-wrap: wrap; }
+      .effort-inline { grid-template-columns: 1fr; gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- SPLASH -->
+  <div id="splash-screen" class="splash-overlay hidden" role="dialog" aria-label="Hello Neko">
+    <h1 class="splash-wordmark">Hello Neko</h1>
+    <div id="splash-sub-text" class="splash-sub">Hello 3DNeko Studio v0.2.0 · BY GuanXuanCS</div>
+    <div id="splash-skip-text" class="splash-skip">点击任意处跳过 · Click anywhere to skip</div>
+  </div>
+
+  <!-- VIEW 1: ONBOARDING GATE -->
+  <div id="onboarding-view" class="gate-screen hidden">
+    <div class="gate-topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg>
+        </div>
+        <div>
+          <div class="row" style="gap:6px"><h1 class="brand-title">Hello 3DNeko Studio</h1><span class="frame-tag frame-tag-accent">v0.2.0 · BY GuanXuanCS</span></div>
+          <div id="ob-subtitle" class="brand-sub">首次部署检验门禁 · 全部绿灯后解锁工作台</div>
+        </div>
+      </div>
+      <div class="row">
+        <button id="ob-btn-replay" type="button" class="btn">Hello Neko</button>
+        <button id="ob-btn-lang" type="button" class="btn mono">中 / EN</button>
+        <button id="ob-btn-theme" type="button" class="btn">深 / 浅</button>
+      </div>
+    </div>
+
+    <main class="gate-main">
+      <section class="agent-prompt-box">
+        <div class="between" style="flex-wrap:wrap">
+          <h2 id="ob-ai-headline" class="agent-prompt-headline">
+            如果你是 AI Agent，请完成此 Hello 3DNeko Studio 的部署
+          </h2>
+          <button id="ob-btn-copy-guide" type="button" class="btn">
+            <svg class="ic ic-sm ic-copy" viewBox="0 0 24 24">
+              <rect class="cf" width="14" height="14" x="8" y="8" rx="2"/><path class="cb" d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+            </svg>
+            <span id="ob-copy-guide-text">复制部署指令</span>
+          </button>
+        </div>
+
+        <div class="howto-strip">
+          <span id="ob-howto-line">如何使用：请将此页面截图给你的 Agent</span>
+          <span id="ob-gate-summary" class="badge badge-warn mono">0 / 2 通过</span>
+        </div>
+
+        <pre id="ob-agent-instructions" class="prompt-code"></pre>
+      </section>
+
+      <section class="check-grid">
+        <div id="ob-card-blender" class="check-card">
+          <div class="between">
+            <div style="font-size:14px;font-weight:600" id="ob-chk1-title">1. 无头 Blender 隔离进程</div>
+            <span id="ob-chk1-badge" class="badge badge-warn">未检验</span>
+          </div>
+          <div style="font-size:12px;color:var(--fg-secondary);display:flex;flex-direction:column;gap:5px">
+            <div class="between"><span id="ob-lbl-blexe">可执行文件</span><span id="ob-bl-exe" class="mono">-</span></div>
+            <div class="between"><span id="ob-lbl-blver">版本与 Cycles</span><span id="ob-bl-ver" class="mono">-</span></div>
+          </div>
+          <div style="margin-top:auto">
+            <button id="ob-btn-probe" type="button" class="btn btn-primary btn-full">
+              <svg class="ic ic-sm ic-play" viewBox="0 0 24 24"><polygon class="pt" points="6 4 20 12 6 20 6 4"/></svg>
+              <span id="ob-btn-probe-text">立即探针校验无头 Blender</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="ob-card-agent" class="check-card">
+          <div class="between">
+            <div style="font-size:14px;font-weight:600" id="ob-chk2-title">2. 链接 Agent、选择模型与思考强度并握手</div>
+            <span id="ob-chk2-badge" class="badge badge-warn">未握手</span>
+          </div>
+          <div>
+            <label for="ob-agent-select" id="ob-lbl-agent" style="display:block;font-size:12px;color:var(--fg-secondary);margin-bottom:4px">选择 Agent</label>
+            <select id="ob-agent-select" class="select"></select>
+          </div>
+          <div id="ob-prism-mount"></div>
+          <div id="ob-hs-reply" class="hidden" style="font-size:12px;padding:8px 10px;border-radius:8px;background:var(--code-bg);border:1px solid var(--border);color:var(--fg-secondary)"></div>
+          <div class="grid-2" style="margin-top:auto">
+            <button id="ob-btn-hello" type="button" class="btn btn-primary">
+              <svg class="ic ic-sm ic-send" viewBox="0 0 24 24"><g class="sp"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></g></svg>
+              <span id="ob-btn-hello-text">握手 / 发「你好」实测</span>
+            </button>
+            <button id="ob-btn-mcp" type="button" class="btn">
+              <span id="ob-btn-mcp-text">实测 /mcp 握手</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="gate-footer">
+        <span id="ob-lock-hint" class="sec-text" style="font-size:13px">
+          两项部署检验全部通过后，才会解锁进入下一步。
+        </span>
+        <button id="ob-btn-enter" type="button" class="btn btn-primary btn-lg" disabled>
+          <span id="ob-btn-enter-text">全部就绪 · 进入工作台</span>
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <!-- VIEW 2: MAIN STUDIO WORKBENCH -->
+  <div id="studio-view" class="shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg>
+          </div>
+          <div>
+            <h1 class="brand-title">Hello 3DNeko Studio</h1>
+            <div class="brand-sub">
+              <span class="frame-tag frame-tag-accent">v0.2.0 · BY GuanXuanCS</span>
+              <span id="top-blender-badge" class="badge">-</span>
+              <span id="top-sse-badge" class="badge">-</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="box-group">
+          <nav class="stepper" id="stage-stepper" aria-label="Pipeline Stages"></nav>
+          <div class="row" style="gap:3px">
+            <button id="btn-preset-classic" type="button" class="btn btn-active" style="padding:3px 7px;font-size:11px" title="经典 S1-S3 通用槽位">3 步</button>
+            <button id="btn-preset-lifecycle" type="button" class="btn" style="padding:3px 7px;font-size:11px" title="2D三视图 -> AI 3D -> 拓扑 -> UV -> 终验">全流程 5 步</button>
+          </div>
+        </div>
+
+        <div class="box-group" style="flex-wrap:wrap">
+          <button id="btn-open-glossary" type="button" class="btn" title="125+ 图形学与 3D 术语库（快捷键 K）">术语库 (K)</button>
+          <button id="btn-open-monitor" type="button" class="btn" title="AI API 与 MCP 实时任务监控">任务监控</button>
+          <button id="btn-open-setup" type="button" class="btn" title="打开首次部署检测页">部署向导</button>
+          <button id="btn-lang" type="button" class="btn mono">中 / EN</button>
+          <button id="btn-theme" type="button" class="btn">深 / 浅</button>
+          <button id="btn-agent-dock" type="button" class="btn" aria-expanded="false">
+            <svg class="ic ic-link" style="color:var(--primary)" viewBox="0 0 24 24">
+              <path class="ll" d="M9 17H7A5 5 0 0 1 7 7h2"/>
+              <path class="lr" d="M15 7h2a5 5 0 1 1 0 10h-2"/>
+              <line class="lb" x1="8" x2="16" y1="12" y2="12"/>
+            </svg>
+            <span id="dock-active-name">MCP Agent Bridge</span>
+            <span id="dock-model-pill" class="badge mono" style="max-width:128px;overflow:hidden;text-overflow:ellipsis">default</span>
+            <span id="dock-effort-pill" class="badge mono">自动</span>
+            <span id="dock-active-state" class="badge badge-ok">就绪</span>
+            <svg class="ic ic-sm ic-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="agent-drawer" class="drawer hidden">
+        <div class="drawer-inner">
+          <div class="between" style="flex-wrap:wrap;gap:6px">
+            <div class="row" style="gap:6px;min-width:0">
+              <span class="frame-tag frame-tag-accent">BYOA</span>
+              <span id="dr-title" style="font-size:12px;font-weight:600">Agent 与模型切换</span>
+              <span id="dr-sub" class="hidden"></span>
+              <span id="handshake-pill" class="badge mono" style="font-size:11px">握手：待测</span>
+            </div>
+            <div class="row" style="flex-wrap:wrap;gap:5px">
+              <button id="btn-hello-agent" type="button" class="btn" style="padding:4px 8px;font-size:11px">
+                <svg class="ic ic-sm ic-send" viewBox="0 0 24 24"><g class="sp"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></g></svg>
+                <span id="btn-hello-text">发「你好」实测</span>
+              </button>
+              <button id="btn-test-mcp" type="button" class="btn" style="padding:4px 8px;font-size:11px">实测 /mcp</button>
+              <button id="btn-toggle-add-agent" type="button" class="btn btn-primary" style="padding:4px 8px;font-size:11px">+ 自定义</button>
+              <button id="btn-close-agent-drawer" type="button" class="btn" style="padding:4px 8px;font-size:11px" title="收起面板">✕</button>
+            </div>
+          </div>
+
+          <div id="agent-cards" class="agent-grid"></div>
+          <div id="dr-prism-mount"></div>
+
+          <div id="handshake-reply-bar" class="hidden" style="padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--code-bg);font-size:11px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+              <span id="handshake-reply-who" style="font-weight:600;color:var(--fg)"></span>
+              <span id="handshake-reply-text" style="color:var(--fg-secondary);margin-left:6px"></span>
+            </div>
+            <span id="handshake-reply-ms" class="badge badge-ok mono" style="flex-shrink:0;font-size:10px"></span>
+          </div>
+
+          <div id="custom-agent-form" class="hidden" style="padding:10px;border:1px solid var(--primary);border-radius:10px;background:var(--card)">
+            <div id="ca-title" style="font-size:12px;font-weight:600;margin-bottom:8px">添加自定义 Agent 通道（持久化到本地工作区）</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;margin-bottom:8px">
+              <input id="ca-name" class="input" placeholder="Agent Name" />
+              <select id="ca-kind" class="select">
+                <option value="cli">CLI Subprocess ({prompt} / stdin)</option>
+                <option value="mcp">MCP Queue</option>
+                <option value="manual">Zero-Lock Manual Pack</option>
+              </select>
+              <input id="ca-cmd" class="input mono" placeholder="Command (e.g. python agent.py --prompt {prompt})" />
+              <input id="ca-desc" class="input" placeholder="Short description (optional)" />
+            </div>
+            <div class="row" style="justify-content:flex-end">
+              <button id="btn-ca-cancel" type="button" class="btn">取消</button>
+              <button id="btn-ca-save" type="button" class="btn btn-primary">保存并切换</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- LEFT RAIL -->
+      <aside class="col-left">
+        <section id="left-turnaround-card" class="panel-sec stack hidden">
+          <div class="sec-head" style="margin-bottom:0">
+            <div class="row" style="gap:6px;min-width:0"><span class="frame-tag frame-tag-accent">N2</span><h2 id="t-ta-title" class="sec-title" style="white-space:nowrap">2D 三视图制造工坊</h2></div>
+            <span class="badge badge-ok" style="font-size:10px;white-space:nowrap">40° A-Pose</span>
+          </div>
+          <div class="stack" style="gap:8px">
+            <input id="ta-file-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            <button id="btn-ta-upload" type="button" class="left-upload-zone">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span id="t-ta-upload">上传三视图 PNG 自动切片体检</span>
+            </button>
+            <div class="row" style="gap:5px">
+              <input id="ta-local-path" class="input mono" placeholder="或填本机三视图路径..." />
+              <button id="btn-ta-ingest-path" type="button" class="btn" style="flex-shrink:0;padding:6px 10px">载入</button>
+            </div>
+            <div class="stack" style="gap:4px">
+              <label for="ta-brief" id="t-ta-brief-lbl" class="left-field-lbl">设计简报（点术语库词条可自动插入）</label>
+              <textarea id="ta-brief" class="textarea" rows="3" placeholder="例：蓝紫渐变发色二次元角色，40度开放 A-Pose，纯白底正交三视图..."></textarea>
+            </div>
+            <div class="grid-2" style="gap:6px">
+              <select id="ta-pose" class="select">
+                <option value="apose_40">40° A-Pose</option>
+                <option value="tpose">T-Pose</option>
+                <option value="prop_ortho" id="opt-ta-prop">道具正交视图</option>
+              </select>
+              <select id="ta-channel" class="select">
+                <option value="agent" id="opt-ta-agent">当前 Agent</option>
+                <option value="openai_compat" id="opt-ta-byok">BYOK 图像 API</option>
+              </select>
+            </div>
+            <div class="grid-2" style="gap:6px">
+              <button id="btn-ta-generate" type="button" class="btn btn-primary">生成三视图</button>
+              <button id="btn-ta-copy-prompt" type="button" class="btn">复制提示词</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="left-modeling-card" class="panel-sec stack hidden">
+          <div class="sec-head" style="margin-bottom:0">
+            <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">N3</span><h2 id="t-mod-title" class="sec-title">AI 3D 建模控制台</h2></div>
+            <span id="mod-provider-badge" class="badge mono" style="font-size:10px">-</span>
+          </div>
+          <div class="stack" style="gap:6px">
+            <div id="mod-images-summary" style="font-size:11px;color:var(--fg-secondary)">尚未绑定切片</div>
+            <div class="grid-2">
+              <select id="mod-provider" class="select">
+                <option value="rodin_cli">Hyper3D Rodin CLI</option>
+                <option value="generic_http" id="opt-mod-http">开放 HTTP 3D API</option>
+              </select>
+              <select id="mod-action" class="select">
+                <option value="generate" id="opt-mod-gen">Generate (整模)</option>
+                <option value="bang" id="opt-mod-bang">BANG (拆件)</option>
+                <option value="rigging" id="opt-mod-rig">Rigging (绑骨)</option>
+              </select>
+            </div>
+            <input id="mod-prompt" class="input" placeholder="可选：补充 3D 建模英文提示词..." />
+            <div class="grid-2">
+              <select id="mod-mode" class="select">
+                <option value="dry_run" id="opt-mod-dry" selected>通道预演 (零扣费)</option>
+                <option value="live" id="opt-mod-live">实机提交 (幂等锁)</option>
+              </select>
+              <button id="btn-mod-submit" type="button" class="btn btn-primary">执行 3D 建模</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-sec stack">
+          <div class="sec-head" style="margin-bottom:0">
+            <div class="row" style="gap:6px;min-width:0"><span class="frame-tag">N4</span><h2 id="t-bl-panel" class="sec-title" style="white-space:nowrap">Blender 无头实机</h2></div>
+            <button id="btn-blender-probe" type="button" class="btn" style="padding:3px 9px;font-size:11px;flex-shrink:0">探针校验</button>
+          </div>
+          <div class="bl-specs-strip">
+            <div class="bl-spec-cell">
+              <span id="t-bl-exe" class="bl-spec-k">程序</span>
+              <span id="bl-exe" class="bl-spec-v mono">-</span>
+            </div>
+            <div class="bl-spec-cell">
+              <span id="t-bl-ver" class="bl-spec-k">版本</span>
+              <span id="bl-ver" class="bl-spec-v mono">-</span>
+            </div>
+            <div class="bl-spec-cell">
+              <span id="t-bl-dev" class="bl-spec-k">Cycles</span>
+              <span id="bl-dev" class="bl-spec-v mono ok-text">-</span>
+            </div>
+          </div>
+          <div class="stack" style="gap:7px">
+            <div class="stack" style="gap:4px">
+              <label for="bl-input-path" id="t-bl-path-lbl" class="left-field-lbl">模型路径（留空则渲染内置网格）</label>
+              <input id="bl-input-path" class="input mono" placeholder="留空 = 内置网格，或填本地 .glb/.blend" />
+            </div>
+            <div class="grid-2" style="gap:6px">
+              <select id="bl-res" class="select">
+                <option value="384">384px</option>
+                <option value="512" selected>512px</option>
+                <option value="768">768px</option>
+              </select>
+              <select id="bl-spp" class="select">
+                <option value="8">8 spp</option>
+                <option value="12" selected>12 spp</option>
+                <option value="24">24 spp</option>
+              </select>
+            </div>
+            <button id="btn-blender-render" type="button" class="btn btn-soft-primary btn-full">
+              <svg class="ic ic-sm ic-play" viewBox="0 0 24 24"><polygon class="pt" points="6 4 20 12 6 20 6 4"/></svg>
+              <span id="bl-render-text">运行无头 Blender 实拍与检测</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel-sec">
+          <div class="sec-head">
+            <div class="row" style="gap:6px"><span class="frame-tag">FLOW</span><h2 id="t-stages" class="sec-title">管线阶段</h2></div>
+            <span id="left-stages-count" class="mono muted-text" style="font-size:12px">3</span>
+          </div>
+          <div id="left-stages" class="stack" style="gap:4px"></div>
+        </section>
+
+        <section class="panel-sec">
+          <div class="sec-head">
+            <div class="row" style="gap:6px"><span class="frame-tag">SNAP</span><h2 id="t-snaps" class="sec-title">快照回滚点</h2></div>
+            <span id="left-snap-tag" class="mono muted-text" style="font-size:12px">S1</span>
+          </div>
+          <div id="left-snaps" class="stack" style="gap:4px"></div>
+        </section>
+      </aside>
+
+      <!-- CENTER STAGE -->
+      <section class="col-center">
+        <div class="stage-bar">
+          <div class="row" style="flex-wrap:wrap" role="tablist">
+            <button type="button" data-mode="nodegraph" class="btn mode-btn">
+              <span class="frame-tag" style="padding:0 4px">FLOW</span>
+              <span id="t-mode-graph">节点画布</span>
+            </button>
+            <button type="button" data-mode="turnaround2d" class="btn mode-btn">
+              <span id="t-mode-2d">2D 三视图工坊</span>
+            </button>
+            <button type="button" data-mode="blender_live" class="btn mode-btn">
+              <svg class="ic ic-sm ic-layers" viewBox="0 0 24 24">
+                <polygon class="lt" points="12 2 2 7 12 12 22 7 12 2"/>
+                <polyline points="2 12 12 17 22 12"/>
+                <polyline class="lb2" points="2 17 12 22 22 17"/>
+              </svg>
+              <span id="t-mode-live">无头 Blender 实拍</span>
+            </button>
+            <button type="button" data-mode="viewport3d" class="btn mode-btn">
+              <svg class="ic ic-sm ic-cube" viewBox="0 0 24 24">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                <polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/>
+              </svg>
+              <span id="t-mode-3d">3D 交互视口</span>
+            </button>
+          </div>
+
+          <div class="row" style="flex-wrap:wrap">
+            <button id="btn-pin-mode" type="button" class="btn">
+              <svg class="ic ic-sm ic-pin" viewBox="0 0 24 24">
+                <path class="pb" d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+                <circle class="pd" cx="12" cy="10" r="2.5"/>
+              </svg>
+              <span id="pin-mode-label">圈注打点（P）</span>
+            </button>
+            <button id="btn-pins-vis" type="button" class="btn">隐藏图钉</button>
+          </div>
+        </div>
+
+        <div id="panel-nodegraph" class="stack" style="flex:1;gap:0">
+          <div class="sub-bar" style="flex-wrap:wrap;gap:6px">
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <span class="frame-tag frame-tag-accent">NODE GRAPH</span>
+              <span id="ng-bar-hint" style="font-size:12px;color:var(--fg-secondary)">拖/点端口自由连线 · 双击连线断开 · 随时新增节点与接入点</span>
+            </div>
+            <div class="row" style="gap:5px;flex-wrap:wrap">
+              <button id="btn-ng-add-node" type="button" class="btn btn-primary" style="padding:3px 9px;font-size:11px">+ 新增节点</button>
+              <button id="btn-ng-add-port" type="button" class="btn" style="padding:3px 8px;font-size:11px">+ 接入点</button>
+              <button id="btn-ng-del-edge" type="button" class="btn btn-danger hidden" style="padding:3px 8px;font-size:11px">断开连线</button>
+              <span id="ng-zoom-label" class="badge mono" style="font-size:11px">100%</span>
+              <button id="btn-ng-fit" type="button" class="btn" style="padding:3px 8px;font-size:11px">居中适配</button>
+              <button id="btn-ng-reset" type="button" class="btn" style="padding:3px 8px;font-size:11px">重置默认</button>
+            </div>
+          </div>
+          <div id="ng-canvas-wrap" class="ng-canvas-wrap">
+            <div id="ng-world" class="ng-world">
+              <svg id="ng-svg" class="ng-svg"></svg>
+              <div id="ng-edge-controls" class="ng-edge-controls"></div>
+              <div id="ng-nodes-layer"></div>
+            </div>
+
+            <div id="ng-pop-node" class="ng-popover hidden" role="dialog" aria-label="新增或编辑节点">
+              <div class="ng-pop-head">
+                <span id="ng-pop-node-title" class="ng-pop-title">新增自由节点</span>
+                <button id="btn-ng-pop-node-close" type="button" class="ng-pop-x" title="关闭">✕</button>
+              </div>
+              <div class="ng-tpl-row" id="ng-tpl-row">
+                <button type="button" class="ng-tpl-chip" data-tpl="image_2d">2D 生图</button>
+                <button type="button" class="ng-tpl-chip" data-tpl="ai_3d">AI 3D 接口</button>
+                <button type="button" class="ng-tpl-chip" data-tpl="blender">Blender 脚本</button>
+                <button type="button" class="ng-tpl-chip" data-tpl="mcp">MCP / Agent</button>
+                <button type="button" class="ng-tpl-chip" data-tpl="webhook">API / Webhook</button>
+                <button type="button" class="ng-tpl-chip" data-tpl="custom">自定义空白</button>
+              </div>
+              <div class="ng-pop-grid">
+                <label class="ng-field" style="flex:2">
+                  <span id="t-ng-nf-name">节点名称</span>
+                  <input id="ng-nf-title" type="text" placeholder="例如：风格 LoRA / 外部烘焙服务" maxlength="64" />
+                </label>
+                <label class="ng-field" style="flex:0 0 76px">
+                  <span id="t-ng-nf-code">编号</span>
+                  <input id="ng-nf-code" type="text" placeholder="N7" maxlength="12" class="mono" />
+                </label>
+              </div>
+              <label class="ng-field">
+                <span id="t-ng-nf-ep">接入地址 / 节点说明（可选）</span>
+                <input id="ng-nf-endpoint" type="text" placeholder="例如：http://127.0.0.1:8188 或 MCP 工具名 / 备注" maxlength="160" />
+              </label>
+              <div id="ng-nf-init-ports" class="ng-pop-grid">
+                <label class="ng-field" style="flex:1">
+                  <span id="t-ng-nf-in">初始输入接入点 (IN)</span>
+                  <input id="ng-nf-in" type="text" placeholder="输入" maxlength="28" />
+                </label>
+                <label class="ng-field" style="flex:1">
+                  <span id="t-ng-nf-out">初始输出接入点 (OUT)</span>
+                  <input id="ng-nf-out" type="text" placeholder="输出" maxlength="28" />
+                </label>
+              </div>
+              <div class="row-between" style="gap:8px;align-items:center">
+                <div id="ng-nf-colors" class="ng-color-row">
+                  <button type="button" class="ng-swatch is-active" data-color="#38bdf8" style="background:#38bdf8" title="Sky"></button>
+                  <button type="button" class="ng-swatch" data-color="#a78bfa" style="background:#a78bfa" title="Violet"></button>
+                  <button type="button" class="ng-swatch" data-color="#f59e0b" style="background:#f59e0b" title="Amber"></button>
+                  <button type="button" class="ng-swatch" data-color="#34d399" style="background:#34d399" title="Emerald"></button>
+                  <button type="button" class="ng-swatch" data-color="#ec4899" style="background:#ec4899" title="Rose"></button>
+                  <button type="button" class="ng-swatch" data-color="#5b69f5" style="background:#5b69f5" title="Indigo"></button>
+                </div>
+                <div class="row" style="gap:5px">
+                  <button id="btn-ng-nf-delete" type="button" class="btn btn-danger hidden" style="padding:4px 9px;font-size:11px">删除节点</button>
+                  <button id="btn-ng-nf-submit" type="button" class="btn btn-primary" style="padding:4px 11px;font-size:11px">创建节点</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="ng-pop-port" class="ng-popover ng-popover-sm hidden" role="dialog" aria-label="添加接入点">
+              <div class="ng-pop-head">
+                <span class="ng-pop-title"><span id="t-ng-pf-head">添加接入点</span> · <span id="ng-pf-target" class="mono">N1</span></span>
+                <button id="btn-ng-pop-port-close" type="button" class="ng-pop-x" title="关闭">✕</button>
+              </div>
+              <div class="ng-dir-toggle" id="ng-pf-dir-group">
+                <button type="button" class="ng-dir-btn is-active" data-dir="in" id="t-ng-pf-in">← 输入接入点 (IN)</button>
+                <button type="button" class="ng-dir-btn" data-dir="out" id="t-ng-pf-out">输出接入点 (OUT) →</button>
+              </div>
+              <label class="ng-field">
+                <span id="t-ng-pf-name">接入点名称</span>
+                <input id="ng-pf-label" type="text" placeholder="例如：参考图 / 法线贴图 / Webhook" maxlength="28" />
+              </label>
+              <div class="ng-field">
+                <span id="t-ng-pf-kind">信号类型（颜色区分）</span>
+                <div class="ng-kind-row" id="ng-pf-kind-group">
+                  <button type="button" class="ng-kind-chip is-active" data-kind="any"><i style="background:#94a3b8"></i><span data-ktxt="any">通用</span></button>
+                  <button type="button" class="ng-kind-chip" data-kind="prompt"><i style="background:#a78bfa"></i><span data-ktxt="prompt">Prompt</span></button>
+                  <button type="button" class="ng-kind-chip" data-kind="image"><i style="background:#38bdf8"></i><span data-ktxt="image">图像</span></button>
+                  <button type="button" class="ng-kind-chip" data-kind="mesh"><i style="background:#f59e0b"></i><span data-ktxt="mesh">3D模型</span></button>
+                  <button type="button" class="ng-kind-chip" data-kind="json"><i style="background:#34d399"></i><span data-ktxt="json">API/JSON</span></button>
+                  <button type="button" class="ng-kind-chip" data-kind="control"><i style="background:#ec4899"></i><span data-ktxt="control">控制流</span></button>
+                </div>
+              </div>
+              <div class="row" style="justify-content:flex-end;gap:6px;margin-top:2px">
+                <button id="btn-ng-pf-submit" type="button" class="btn btn-primary" style="padding:4px 12px;font-size:11px">添加到节点</button>
+              </div>
+            </div>
+
+            <div class="ng-hud mono">
+              <span id="ng-hud-stats">6 节点 · 7 连线 · 拖拉端口自由连接 · BY GuanXuanCS</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-turnaround2d" class="hidden stack" style="flex:1;gap:0">
+          <div class="sub-bar" style="flex-wrap:wrap;gap:6px">
+            <div id="ta-checks-bar" class="row" style="flex-wrap:wrap;gap:5px"></div>
+            <button id="btn-ta-send-3d" type="button" class="btn btn-primary hidden" style="padding:4px 10px;font-size:12px">送入 AI 3D 建模 →</button>
+          </div>
+          <div class="viewport-box" id="ta-stage-box" style="flex-direction:column;gap:10px;padding:12px">
+            <div id="ta-empty" style="text-align:center;max-width:440px;padding:24px" class="stack">
+              <div id="t-ta-empty-title" style="font-size:15px;font-weight:600">2D 三视图制造与体检舞台</div>
+              <p id="t-ta-empty-desc" style="font-size:13px;color:var(--fg-secondary);margin:0">
+                在左侧直接上传已有三视图 PNG，或写一句角色/道具简报交由 Agent / 图像接口生成；系统会自动切出 3 张 1024px 白底图并检测对齐精度，支持直接打图钉修改。
+              </p>
+            </div>
+            <div id="ta-gallery" class="hidden stack" style="width:100%;height:100%;align-items:center;justify-content:center;gap:10px">
+              <img id="ta-main-img" alt="2D Turnaround View" style="max-width:100%;max-height:430px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--border)" draggable="false" />
+              <div id="ta-slices-strip" class="row" style="flex-wrap:wrap;justify-content:center;gap:6px"></div>
+            </div>
+            <div id="ta-pins-layer" class="pins-layer"></div>
+          </div>
+        </div>
+
+        <div id="panel-blender-live" class="stack" style="flex:1;gap:0">
+          <div class="sub-bar">
+            <div class="row" id="live-angle-tabs">
+              <button type="button" data-ang="front" class="btn ang-btn btn-active" id="t-ang-front">正面</button>
+              <button type="button" data-ang="three_quarter" class="btn ang-btn" id="t-ang-34">3/4 斜侧</button>
+              <button type="button" data-ang="back" class="btn ang-btn" id="t-ang-back">背面</button>
+            </div>
+            <div id="live-render-meta" class="mono sec-text" style="font-size:12px"></div>
+          </div>
+
+          <div class="viewport-box" id="live-stage-box">
+            <div id="live-empty" style="text-align:center;max-width:440px;padding:24px" class="stack">
+              <div id="t-empty-title" style="font-size:15px;font-weight:600">无头 Blender 渲染舞台已就绪</div>
+              <p id="t-empty-desc" style="font-size:13px;color:var(--fg-secondary);margin:0">
+                点击下方按钮将真正跨进程拉起本机无头 Blender（Cycles），渲染三视图并回传拓扑统计，之后可直接在实拍图上打图钉发给 Agent。
+              </p>
+              <div>
+                <button id="btn-quick-render" type="button" class="btn btn-primary">
+                  <svg class="ic ic-sm ic-play" viewBox="0 0 24 24"><polygon class="pt" points="6 4 20 12 6 20 6 4"/></svg>
+                  <span id="t-quick-render">立即用无头 Blender 渲染演示网格</span>
+                </button>
+              </div>
+            </div>
+            <img id="live-img" alt="Headless Blender Render" class="hidden" style="max-width:100%;max-height:540px;object-fit:contain;display:block" draggable="false" />
+            <div id="live-pins-layer" class="pins-layer"></div>
+          </div>
+        </div>
+
+        <div id="panel-viewport3d" class="hidden stack" style="flex:1;gap:0">
+          <div class="sub-bar">
+            <div class="row" id="pose-pills"></div>
+            <div class="row" id="shader-pills"></div>
+          </div>
+          <div class="viewport-box" id="v3d-box">
+            <canvas id="v3d-canvas" style="width:100%;height:100%;display:block"></canvas>
+            <div id="v3d-pins-layer" class="pins-layer"></div>
+            <div class="viewport-hud mono">
+              <div style="font-weight:600">Interactive 3D Preview</div>
+              <div id="hud-cam">Orbit: 205° / 10° · Zoom: 1.00×</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="position:relative">
+          <div id="pin-composer" class="pin-sheet hidden">
+            <div class="between" style="margin-bottom:8px">
+              <span id="t-pin-new" style="font-size:13px;font-weight:600">新建视觉圈注工单（实时同步 MCP）</span>
+              <span id="pin-coord-text" class="mono sec-text" style="font-size:12px"></span>
+            </div>
+            <div style="display:grid;grid-template-columns:150px 1fr;gap:8px;margin-bottom:10px">
+              <select id="pin-part" class="select">
+                <option value="Primary_Mesh">Primary_Mesh</option>
+                <option value="Secondary_Part">Secondary_Part</option>
+                <option value="Detail_Piece">Detail_Piece</option>
+                <option value="UV_Material">UV_Material</option>
+                <option value="Rig_Physics">Rig_Physics</option>
+              </select>
+              <input id="pin-note" class="input" placeholder="Describe the visual issue for your Agent..." />
+            </div>
+            <div class="row" style="flex-wrap:wrap;gap:5px;margin-bottom:8px">
+              <span id="t-pin-chips-lbl" style="font-size:11px;color:var(--fg-secondary)">术语速插:</span>
+              <button type="button" data-pin-chip="Sheen" class="btn" style="padding:1px 6px;font-size:11px">Sheen</button>
+              <button type="button" data-pin-chip="Roughness / Metalness" class="btn" style="padding:1px 6px;font-size:11px">Roughness</button>
+              <button type="button" data-pin-chip="Normal Mapping" class="btn" style="padding:1px 6px;font-size:11px">Normal</button>
+              <button type="button" data-pin-chip="Beveled Edges" class="btn" style="padding:1px 6px;font-size:11px">Bevel</button>
+              <button type="button" data-pin-chip="Non-Manifold Geometry" class="btn" style="padding:1px 6px;font-size:11px">Non-Manifold</button>
+              <button type="button" data-pin-chip="Silhouette Detail" class="btn" style="padding:1px 6px;font-size:11px">Silhouette</button>
+              <button type="button" id="btn-pin-glossary" class="btn" style="padding:1px 6px;font-size:11px">更多术语...</button>
+            </div>
+            <div class="row" style="justify-content:flex-end">
+              <button id="btn-pin-cancel" type="button" class="btn">取消</button>
+              <button id="btn-pin-save" type="button" class="btn btn-primary">保存工单</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT RAIL -->
+      <aside class="col-right">
+        <div class="tabs" role="tablist">
+          <button type="button" data-rtab="dispatch" class="tab active" id="t-tab-dispatch">工单与派发</button>
+          <button type="button" data-rtab="gate" class="tab" id="t-tab-gate">审核门</button>
+          <button type="button" data-rtab="stream" class="tab"><span id="t-tab-stream">实时流</span> <span id="stream-count" class="mono muted-text"></span></button>
+          <button type="button" data-rtab="glossary" class="tab" id="t-tab-glossary">术语库</button>
+        </div>
+
+        <div id="rpanel-dispatch" class="panel-sec stack" style="flex:1;min-height:0">
+          <div class="frame-box">
+            <div class="sec-head" style="margin-bottom:0">
+              <div class="row" style="gap:6px"><span class="frame-tag">DATA</span><h3 id="t-metrics" class="sec-title">当前阶段遥测</h3></div>
+              <span id="stage-status-badge" class="badge"></span>
+            </div>
+            <div id="metrics-grid" class="metrics-grid"></div>
+          </div>
+
+          <div class="frame-box" style="flex:1;min-height:110px">
+            <div class="sec-head" style="margin-bottom:0">
+              <div class="row" style="gap:6px"><span class="frame-tag">PINS</span><h3 id="t-tickets" class="sec-title">视觉圈注工单</h3></div>
+              <span id="tickets-count" class="mono sec-text" style="font-size:12px">0</span>
+            </div>
+            <div id="tickets-list" class="stack" style="gap:8px;flex:1 1 0;min-height:96px;overflow-y:auto"></div>
+          </div>
+
+          <div class="frame-box" style="margin-top:auto">
+            <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">RUN</span><label for="dispatch-note" id="t-extra-lbl" class="sec-title">附加指令（随工单发给选定 Agent）</label></div>
+            <textarea id="dispatch-note" class="textarea" rows="2"></textarea>
+
+            <div class="between" style="font-size:12px;color:var(--fg-secondary)">
+              <span id="t-run-mode">执行模式</span>
+              <div class="row" style="gap:10px">
+                <label class="row" style="gap:4px;cursor:pointer"><input type="radio" name="dmode" value="dry_run" checked /> <span id="t-dry-run">通道校验</span></label>
+                <label class="row" style="gap:4px;cursor:pointer"><input type="radio" name="dmode" value="live" /> <span id="t-live-run">实机执行</span></label>
+              </div>
+            </div>
+
+            <button id="btn-dispatch" type="button" class="btn btn-primary btn-full">
+              <svg class="ic ic-sm ic-send" viewBox="0 0 24 24"><g class="sp"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></g></svg>
+              <span id="dispatch-btn-label">派发给当前 Agent</span>
+            </button>
+
+            <div class="grid-2">
+              <button id="btn-copy-pack" type="button" class="btn">
+                <span id="copy-ic-slot">
+                  <svg class="ic ic-sm ic-copy" viewBox="0 0 24 24">
+                    <rect class="cf" width="14" height="14" x="8" y="8" rx="2"/><path class="cb" d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+                  </svg>
+                </span>
+                <span id="copy-label">复制任务包</span>
+              </button>
+              <button id="btn-cancel-job" type="button" class="btn btn-danger hidden">中止任务</button>
+            </div>
+
+            <div id="toast" class="hidden badge badge-ok" style="justify-content:center;padding:6px 10px;border-radius:8px"></div>
+          </div>
+        </div>
+
+        <div id="rpanel-gate" class="hidden panel-sec stack" style="flex:1;min-height:0">
+          <div class="between">
+            <h3 id="t-gate-title" class="sec-title">人工视觉审核门</h3>
+            <span id="gate-tag" class="badge"></span>
+          </div>
+          <p id="t-gate-desc" style="font-size:12px;color:var(--fg-secondary);margin:0"></p>
+          <div id="gate-list" class="stack" style="gap:8px;flex:1 1 0;min-height:140px;overflow-y:auto"></div>
+          <div class="stack" style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border)">
+            <button id="btn-gate-approve" type="button" class="btn btn-primary btn-full">
+              <svg class="ic ic-sm ic-shield" viewBox="0 0 24 24"><path class="sb" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+              <span id="t-gate-approve">验收签收并锁定阶段</span>
+            </button>
+            <div class="grid-2">
+              <button id="btn-gate-reject" type="button" class="btn">打回重修</button>
+              <button id="btn-gate-rollback" type="button" class="btn">
+                <svg class="ic ic-sm ic-rot" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                <span id="t-gate-rollback">回滚快照</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="rpanel-stream" class="hidden panel-sec stack" style="flex:1;min-height:0;gap:8px">
+          <div class="frame-box">
+            <div class="between" style="flex-wrap:wrap;gap:6px">
+              <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">CTRL</span><h3 id="t-stream-title" class="sec-title">任务进度与 MCP 实时监控</h3></div>
+              <span id="running-job-pill" class="badge hidden">运行中</span>
+            </div>
+            <div class="between" style="flex-wrap:wrap;gap:6px">
+              <button id="btn-mcp-hold" type="button" class="btn" style="padding:3px 8px;font-size:11px">MCP 派发：运行中</button>
+              <div class="row" style="gap:4px">
+                <span id="cb-status-pill" class="badge badge-ok mono" style="font-size:10px">付费护栏正常</span>
+                <button id="btn-cb-reset" type="button" class="btn hidden" style="padding:2px 6px;font-size:10px">复位</button>
+              </div>
+            </div>
+          </div>
+          <div class="frame-box">
+            <div class="row" style="gap:6px"><span class="frame-tag">JOBS</span><span id="t-jobs-title" style="font-size:11px;font-weight:600;color:var(--fg)">进行中 / 最近任务</span></div>
+            <div id="monitor-jobs-list" class="stack" style="gap:6px;max-height:150px;overflow-y:auto"></div>
+          </div>
+          <div class="frame-box" style="flex:1;min-height:0">
+            <div class="between" style="gap:4px">
+              <span class="frame-tag">STREAM</span>
+              <div class="row" style="gap:4px">
+                <button type="button" data-mflt="all" id="t-mflt-all" class="btn btn-active" style="padding:2px 7px;font-size:11px">全部</button>
+                <button type="button" data-mflt="mcp" id="t-mflt-mcp" class="btn" style="padding:2px 7px;font-size:11px">MCP 活动</button>
+                <button type="button" data-mflt="logs" id="t-mflt-logs" class="btn" style="padding:2px 7px;font-size:11px">系统日志</button>
+              </div>
+            </div>
+            <div id="monitor-mcp-list" class="stack mono" style="gap:5px;max-height:150px;flex-shrink:0;overflow-y:auto"></div>
+            <div id="stream-list" class="stack mono" style="gap:6px;flex:1 1 0;min-height:240px;overflow-y:auto"></div>
+          </div>
+        </div>
+
+        <div id="rpanel-glossary" class="hidden panel-sec stack" style="flex:1;min-height:0;gap:8px">
+          <div class="frame-box">
+            <div class="between">
+              <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">N1</span><h3 id="t-glossary-title" class="sec-title">图形学与 AI 3D 术语库</h3></div>
+              <span id="glossary-count-badge" class="badge mono">125</span>
+            </div>
+            <input id="glossary-search" class="input" placeholder="搜视觉感受（如：塑料、闪烁、穿模）或中英术语..." />
+            <select id="glossary-cat-select" class="select">
+              <option value="">全部 10 大分类</option>
+            </select>
+            <div id="glossary-domain-pills" class="row" style="flex-wrap:wrap;gap:4px"></div>
+          </div>
+          <div class="frame-box">
+            <div class="row" style="gap:6px"><span class="frame-tag">COMBO</span><span id="t-combo-title" style="font-size:11px;color:var(--fg-secondary)">快捷 Prompt 组合（点击直接插入）</span></div>
+            <div id="glossary-presets" class="row" style="flex-wrap:wrap;gap:4px"></div>
+          </div>
+          <div class="frame-box" style="flex:1;min-height:0">
+            <div id="glossary-list" class="stack" style="gap:6px;flex:1 1 0;min-height:240px;overflow-y:auto"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>
