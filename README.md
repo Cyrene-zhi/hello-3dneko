@@ -1,17 +1,16 @@
-# Hello 3DNeko (`hello-3dneko`) · 最近更新：2026-12-05 15:25 (UTC+8)
+# Hello 3DNeko (`hello-3dneko`) · 最近更新：2026-12-07 (UTC+8)
 
 > **公益开源项目 · 招募社区公益开发者 (Non-Profit Public-Interest Open Source)**  
 > Hello 3DNeko 是一个面向独立创作者、学生与 3D 爱好者的**非营利公益开源项目**，完全免费、离线可用、零平台锁定。  
-> 我们已将当前研发劳动拆分为 **10 个边界清晰、1 PR 可独立交付**的公益认领任务——欢迎前端、Python、MCP/Agent、跨平台测试及 Blender 几何算法方向的同好一起共建！  
-> 👉 **[贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)** ｜ **[公益开发者可认领 PR 任务清单 (COMMUNITY_TASKS.md)](COMMUNITY_TASKS.md)** ｜ **[示范 PR #4（布料穿透重拟合）](https://github.com/caishi490-pixel/hello-3dneko/pull/4)**
+> 我们已将当前研发劳动拆分为边界清晰、1 PR 可独立交付的公益认领任务——欢迎前端、Python、MCP/Agent、跨平台测试及 Blender 几何算法方向的同好一起共建！  
+> 👉 **[贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)** ｜ **[公益开发者可认领 PR 任务清单 (COMMUNITY_TASKS.md)](COMMUNITY_TASKS.md)** ｜ **[125 项图形学与 AI 3D 术语表](docs/GRAPHICS_AND_3D_GLOSSARY.md)**
 
-> **2026-12-05 更新亮点**：
-> - **公益开源共建启动**：新增 [CONTRIBUTING.md](CONTRIBUTING.md)、[COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)（10 个单 PR 可认领公益任务）与 GitHub PR/Issue 模板，并提交示范 **PR #4**（`cloth-rig` 静态穿透门禁、分阶段弦边预算与 `rest_clearance_refit` 策略）。
-> - **新增 Hello 3DNeko Studio 轻量化本地图形工作台（`python run_pipeline.py studio --open`）**：零第三方 Web 依赖，严守跨进程隔离，面向**任意 3D 资产**提供通用 `S1 / S2 / S3` 阶段推进、无头 Blender 实拍与拓扑统计、交互式 3D 视口与视觉打点圈注工单（Pin-to-Agent）。
-> - **首次启动 AI Agent 接管门禁 + `Hello Neko` 开场动效**：首次启动需完成「无头 Blender 探针 + Agent/MCP 握手」双检通过才解锁进入；页面内置 AI Agent 部署接管指令，支持直接截图发给你的 Agent 完成部署。
-> - **BYOA 自由选择 / 自定义 Agent + 本机模型自动探针 + 5 档思考强度**：自动探测本机 `Codex CLI` / `Claude Code CLI` / `Gemini CLI` 与内置 MCP JSON-RPC 2.0（`POST /mcp` 与 `run_pipeline.py studio-mcp`），支持自定义 Agent、实机发「你好」握手延迟测试、只读探针本机模型目录 + 2026 最新官方模型瓷砖选择、`自动 / 低 / 中 / 高 / 极高` 思考强度透传及全站 **中 / EN 双语切换**。
-> - **合并社区 PR #2 & PR #3**（感谢 `@sanda-tt`）：明确快速开始中的终端环境变量配置与路径校验命令，并显著优化 `topology_inspector` 采样内存峰值与 `gap_coverage_validator` 高价顶点壳遍历性能。
-> - **同步 v2.2+ 底层扩展**：包含可选 `xatlas` 共享图集、`enclosed_interior_cull` 封闭内面剔除、可选 Rust 热循环加速库 `hotloop_kernels.rs` 与 `hair_shell_extract` 发束壳提取升级。
+> **2026-12-07 更新亮点**：
+> - **Hello 3DNeko Studio 全生命周期节点化工作台升级（`python run_pipeline.py studio --open`）**：全界面小框框模块化分区 + 默认首屏交互式 **节点画布（Node Graph：`N1` 术语与简报 → `N2` 2D 三视图 → `N3` AI 3D 建模 → `N4` 无头 Blender 实拍与拓扑 → `N5` 视觉打点与 MCP 协同 → `N6` 审核门与交付）**，支持自由拖拽排布并持久化、滚轮缩放平移、端口自定义连线、运行中发光流动连线，以及「经典 3 步 / 全流程 5 步」一键切换（零第三方前端构建、零 CDN、离线可用、中英双语 + 深浅双主题）。
+> - **内置 2D 三视图制造工坊**：支持本地上传/拖入三视图 PNG 自动切出 3 张 1024×1024 纯白底方图并进行纯白底/视图数/头脚对齐体检，也支持 BYOA 派发当前 Agent 或 BYOK 图像接口生成；可直接插图钉修改并一键送入 AI 3D 建模。
+> - **开放 AI 3D 建模 API 与统一实时任务监控**：新增开放 Provider 适配器（Hyper3D Rodin CLI 与自定义 HTTP 3D 接口，可对接 Meshy / Tripo / 本地 Hunyuan3D / Trellis），提交即落盘 `external_id` 支持断线幂等恢复拉取（零重复扣费）；右栏升级为统一任务进度卡 + MCP 实时活动时间线 + 人工派发暂停开关（Dispatch Hold）与付费熔断器护栏。
+> - **内置 125 项图形学与 AI 3D 建模术语知识库（快捷键 `K`）**：完整收录 101 项视觉渲染术语 + 24 项 3D 拓扑/管线工艺术语（[docs/GRAPHICS_AND_3D_GLOSSARY.md](docs/GRAPHICS_AND_3D_GLOSSARY.md)），支持按画面感受（如“塑料”“闪烁”“穿模”）搜索并一键插入 Prompt / 图钉工单，同时向外部 Agent 暴露 `studio_search_glossary` 等 **17 个 MCP JSON-RPC 2.0 工具**。
+> - **社区共建与离线 CI 落地**：合入 **PR #19**（GLB 回读几何与翻边误差审计）、**PR #20**（Linux 无头 Blender 降噪与 CLI 引号修复，感谢 `@sanda-tt`）、**PR #21**（Studio MCP 工具集与工单生命周期扩展，感谢 `@Lynays`）、**PR #22–#26**（GitHub Actions Python 3.10/3.12 离线 CI、`uv-bake --repair-uv-exchange` 与 `cloth-audit` CLI 接入、`studio_server` 模块化拆分与 CLI 命令参考归档）。
 
 **确定性 3D 质检自愈闭环引擎 + 供外部多模态 Agent（Antigravity / Codex / Claude Code）编排的跨品类 3D 角色、服装、头发与硬表面几何开源工具链**。通过跨进程无头 Blender 调度与可选 MIT/GPL 隔离外核，将 **逐件全息体检与能力探测 (`triage`)**、**多件配额分摊与闭环自动重拓扑 (`retopo`)**、**共享图集自主 UV 与 PBR/AO 烘焙 (`uv-bake` / `pack-glb`)**、**多视角高清贴图安全反投 (`uv-hd-retex`)**、**二次元头发工艺与控制点四边面重构 (`hair-craft` / `hair-rebuild`)**、**确定性几何平面/多平面关系/特征保护去噪与独立 QA 回滚 (`gre` P0–P5)**、**服装拟合与谐波权重修复 (`cloth-rig`)**、**视觉标红预览智能删面 (`visual-cull` / `surgeon`)** 与 **标签化跨任务经验回读 (`knowledge_recall`)** 串联为可审计、可回滚、可复现的工程底座。
 
@@ -37,7 +36,7 @@ python -m pip install -e .
 python run_pipeline.py studio --open
 ```
 
-Blender 不在 `PATH` 时，见 [路径设置和离线测试](docs/CLI_REFERENCE.md#环境安装与离线测试)。角色、发束、布料、GRE 和 MCP 的用法见 [CLI 命令参考](docs/CLI_REFERENCE.md)；让 Agent 接手前，先给它 [协作规则](AGENTS.md) 和 [管线 Skill](skills/hello-3dneko-pipeline/SKILL.md)。
+Blender 不在 `PATH` 时，见 [路径设置和离线测试](docs/CLI_REFERENCE.md#环境安装与离线测试)。角色、发束、布料、GRE 和 MCP 的用法见 [CLI 命令参考](docs/CLI_REFERENCE.md)；图形学与 AI 3D 术语速查见 [125 项术语总表](docs/GRAPHICS_AND_3D_GLOSSARY.md)；让 Agent 接手前，先给它 [协作规则](AGENTS.md) 和 [管线 Skill](skills/hello-3dneko-pipeline/SKILL.md)。
 
 `gre/` 是与角色管线并列的独立硬表面精修子包，批跑入口为 `python -m gre.pipeline`。各阶段的用法见 [GRE 使用说明](gre/README.md)。
 
@@ -89,15 +88,15 @@ Blender 不在 `PATH` 时，见 [路径设置和离线测试](docs/CLI_REFERENCE
 
 | 模块 / 能力 | CLI 命令 | 当前开源与验证状态 |
 | :--- | :--- | :--- |
-| **Hello 3DNeko Studio 本地图形工作台与 MCP Hub** | `studio` / `studio-mcp` | **已开源 · 已实机验证**（零第三方 Web 依赖；含首次启动 AI Agent 接管门禁、无头 Blender 实拍、通用 `S1/S2/S3` 视觉圈注工单、BYOA 自由选/增 Agent、本机模型探针 + 5 档思考强度、实时握手延迟与全站中英文切换） |
+| **Hello 3DNeko Studio 全生命周期节点化工作台与 MCP Hub** | `studio` / `studio-mcp` | **已开源 · 已实机验证**（零第三方前端构建/CDN；含小框框分区 UI、可拖拽/连线交互式 6 节点流画布、2D 三视图上传直切与体检、开放 AI 3D 建模 Provider + 断线幂等恢复、统一任务进度与 MCP 活动监控 + Dispatch Hold、125 项术语知识库、`17` 个 MCP 工具、BYOA 与中英双语） |
 | **项目初始化、密钥熔断守护、逐件体检与 UV 审计** | `init` / `status` / `triage` / `inspect-uv` | **已开源 · 已实机验证**（含 `guards.py` 熔断锁、`asset_triage.py` 逐件体征与 `available_backends` 实时探测） |
 | **闭环重拓扑、多件配额分摊与防丢壳/间隙门禁** | `python run_pipeline.py retopo` | **已开源 · 已实机验证**（短路径沙盒 + 预焊接交换契约 + 小件保形兜底 + `gap_coverage_validator.py` 逐壳局部覆盖/分离间隙射线门禁；可选对接 MIT `AutoRemesher` 与 GPL 隔离 `PyMeshLab` Worker） |
-| **自主 UV 展开、共享图集烘焙与 GLB 零切线修补** | `uv-bake` / `pack-glb` | **已开源 · 已实机验证**（Smart/Hybrid/Conformal 切缝、多件共享图集按通道烘焙、四项拆分法线诊断 `normal_bake_diagnostics.py`、`OPTIX->CUDA->HIP->ONEAPI->CPU` 自动回退与 `pack-glb` 二进制零切线修复） |
+| **自主 UV 展开、交换图集修补、烘焙与 GLB 零切线修补** | `uv-bake` / `pack-glb` | **已开源 · 已实机验证**（Smart/Hybrid/Conformal 切缝、多件共享图集按通道烘焙、`--repair-uv-exchange` 保贴图零重叠修补、四项拆分法线诊断、`OPTIX->CUDA->HIP->ONEAPI->CPU` 自动回退与 `pack-glb` 二进制零切线修复） |
 | **GLB 弹簧骨注入与检查** | `pack-spring-bone` | **已开源**（注入或只读检查 VRMC_springBone 1.0 链条与碰撞体；纯 Python，无需 Blender。用 `python run_pipeline.py pack-spring-bone --help` 查看参数） |
 | **多视角高清贴图安全反投（保留原低模）** | `python -B run_pipeline.py uv-hd-retex` | **已开源 · 已实机验证**（支持 `--region-profile` 配置化区域权重模板、新 UV 零重叠重展 + 固定机位柔光拍摄 + 遮挡安全反投 + 16px 扩边 4K 烘焙） |
 | **二次元 3D 头发工艺与发束四边面重构** | `hair-craft` / `hair-rebuild` | **已开源 · 已实机验证**（6 维头发质检、竖条 UV、三层 8 点弯月拱形发片重构、Smooth Cage 蛋壳法线转移与 1024×2048 双天使光环贴图） |
 | **确定性几何精修、特征保护去噪与批跑审核（`gre` P0–P5）** | `gre/cli.py` / `qa_cli.py` / `p3_cli.py` / `p4_cli.py` / `gre.pipeline` | **已开源 · 已实机验证**（P1/P2 平面精修与九项硬门禁回滚、P3 多平面关系联合求解偏差 `<= 0.005°` 且零漂移、P4 特征保护双边去噪、P5 批跑与人工审核流） |
-| **服装拟合、谐波权重求解与 4 极限动作压测** | `python run_pipeline.py cloth-rig` | **已开源 · 已实机验证**（拉普拉斯谐波场 + Lipschitz 梯度松弛 + 5 点跨膜弦细分；束腰 `100.0` 分、长袖多层内裙 `86.36` 分通过 4 极限动作） |
+| **服装拟合、谐波权重求解、极限压测与多层穿透审计** | `cloth-rig` / `cloth-audit` | **已开源 · 已实机验证**（拉普拉斯谐波场 + Lipschitz 梯度松弛 + 5 点跨膜弦细分 + `cloth-audit` 多层 BVH 穿模量化审计） |
 | **视觉点选删面、外科直切与状态化修模工作台** | `visual-cull` / `surgeon` | **已开源 · 已实机验证**（10×10 网格 Face-ID 射线 + 亚像素清扫 + `bisect_plane` 笔直外科直切 + 三联图白模红警内壁/暗底线框 + 快照 `undo`） |
 | **双科 Agent 练手场与自动阅卷器** | `python run_pipeline.py dojo` | **已开源 · 双科 `100/100` 通关验证**（`--exam surgery` 外科删面 + `--exam retopo_500k` 高模四边面重拓扑，纯程序化 0 版权依赖） |
 | **跨任务经验回读与 7 项实验账本** | `knowledge_recall.py` / `experiments` | **已开源 · 读写闭环验证**（启动时回读 `learned_recipes.jsonl` 与 `failure_lessons.jsonl` 动态重排策略先验） |
@@ -171,7 +170,7 @@ Hello 3DNeko 开源版严格采用 **100% BYOK（Bring Your Own Key）** 模式�
 
 Hello 3DNeko is built through human + multi-Agent public-interest collaboration:
 
-- **Maintainer & Community Contributors**: `@caishi490-pixel`, `@sanda-tt` (PR #2, PR #3), [@Lynays](https://github.com/Lynays) ([PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)) — welcome to claim a task from [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)!
+- **Maintainer & Community Contributors**: `@caishi490-pixel`, `@sanda-tt` (PR #2, PR #3, PR #20), [@Lynays](https://github.com/Lynays) ([PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)) — welcome to claim a task from [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)!
 - **AI Engineering Co-Authors**:
   - **Google Gemini / Antigravity** (`gemini-code-assist[bot]`) — architecture orchestration, Studio workbench, visual QA & Blender geometry scripting
   - **OpenAI Codex** (`chatgpt-codex-connector[bot]`) — parallel module engineering, UV/retopology & cloth-rigging iterations

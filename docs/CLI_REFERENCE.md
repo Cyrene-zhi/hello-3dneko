@@ -55,10 +55,11 @@ python run_pipeline.py run --project projects/neko_demo --dry-run
 python run_pipeline.py retopo --input "<raw_model.glb>" --out projects/retopo_demo --max-iters 5
 ```
 
-**自主 UV 展开、共享图集按通道 PBR/AO 烘焙与四项法线诊断（可用 pack-glb 修补零切线）**
+**自主 UV 展开、共享图集按通道 PBR/AO 烘焙、交换图集修补与零切线修复**
 
 ```shell
 python run_pipeline.py uv-bake --high "<high.glb>" --low "<low.blend>" --out projects/uv_bake_demo --max-iters 4
+python run_pipeline.py uv-bake --repair-uv-exchange --low "<exchanged.glb>" --out projects/exchange_repair
 python run_pipeline.py pack-glb --input "<in.glb>" --out "<packed.glb>"
 ```
 
@@ -107,10 +108,11 @@ python run_pipeline.py hair-craft --mode polish --input "<hair.glb>" --out proje
 python run_pipeline.py hair-rebuild --json "<strands.json>" --out projects/hair_rebuild_demo --head "<head.glb>"
 ```
 
-**服装拟合 + 谐波场权重求解 + 4 极限动作压测**
+**服装拟合 + 谐波场权重求解 + 多层服装 BVH 穿透审计**
 
 ```shell
 python run_pipeline.py cloth-rig --body "<rigged_body.glb>" --garment "<garment.glb>" --out projects/cloth_rig_demo --max-iters 3
+python run_pipeline.py cloth-audit --asset "<layered.blend>" --layer-pair "Coat:Shirt" --layer-pair "Shirt:Body" --out-json projects/cloth_audit.json
 ```
 
 ## 硬表面 GRE
@@ -129,17 +131,19 @@ python -m gre.pipeline batch --blender "<blender.exe>" --output-dir ./outputs/gr
 
 ## Studio 与 MCP
 
-**启动轻量化本地图形工作台（无头 Blender 实拍 + 链接任意 Agent 推进任务 + 中英双语）**
+**启动全生命周期节点化本地图形工作台（节点流画布 + 2D 三视图工坊 + 开放 AI 3D 接口监控 + 125 项术语库 `K` + 无头 Blender 实拍 + 中英双语）**
 
 ```shell
 python run_pipeline.py studio --open
 ```
 
-**可选：以 Stdio MCP Server 桥接运行中的 Studio（供外部 MCP Agent 双向读写视觉工单）**
+**可选：以 Stdio MCP Server 桥接运行中的 Studio（暴露 17 个 JSON-RPC 2.0 工具：术语检索、三视图注册、AI 3D 建模、实时活动观测、异步重拓扑/体检与视觉工单闭环）**
 
 ```shell
 python run_pipeline.py studio-mcp --studio-url http://127.0.0.1:8765
 ```
+
+完整 125 项渲染与 3D 拓扑术语速查见 [GRAPHICS_AND_3D_GLOSSARY.md](GRAPHICS_AND_3D_GLOSSARY.md)；可选 BYOK 2D/3D API 环境变量见 [.env.example](../.env.example)。
 
 ## 给 Agent 的入口
 
