@@ -57,6 +57,11 @@
     if (!data) return;
     const isEn = app.getLang() === 'en';
     const esc = app.escHtml;
+    const domainLabel = (d) => {
+      if (!isEn) return d;
+      const map = { '3D管线': '3D Pipeline', '生图': '2D Gen', '引擎': 'Engine', '渲染': 'Rendering', '着色': 'Shading', '通用': 'General', '材质': 'Materials', '灯光': 'Lighting', '几何': 'Geometry' };
+      return map[d] || d;
+    };
 
     const countEl = el('glossary-count-badge');
     if (countEl) {
@@ -64,19 +69,23 @@
     }
 
     const catSel = el('glossary-cat-select');
-    if (catSel && catSel.options.length <= 1 && Array.isArray(data.categories)) {
-      const allLabel = isEn ? 'All 10 Categories' : '全部 10 大分类';
-      catSel.innerHTML = `<option value="">${allLabel}</option>` + data.categories.map((c) => (
-        `<option value="${esc(c.id)}">${c.index}. ${esc(isEn ? c.title_en : c.title_zh)}</option>`
-      )).join('');
-      catSel.value = state.category;
+    if (catSel && Array.isArray(data.categories)) {
+      const catKey = `${isEn ? 'en' : 'zh'}:${data.categories.length}`;
+      if (catSel.dataset.catKey !== catKey) {
+        catSel.dataset.catKey = catKey;
+        const allLabel = isEn ? 'All 10 Categories' : '全部 10 大分类';
+        catSel.innerHTML = `<option value="">${allLabel}</option>` + data.categories.map((c) => (
+          `<option value="${esc(c.id)}">${c.index}. ${esc(isEn ? c.title_en : c.title_zh)}</option>`
+        )).join('');
+        catSel.value = state.category;
+      }
     }
 
     const domWrap = el('glossary-domain-pills');
     if (domWrap && Array.isArray(data.domains)) {
       const allBtn = `<button type="button" data-gdom="" class="btn ${state.domain === '' ? 'btn-active' : ''}" style="padding:3px 8px;font-size:11px">${isEn ? 'All' : '全部'}</button>`;
       domWrap.innerHTML = allBtn + data.domains.map((d) => (
-        `<button type="button" data-gdom="${esc(d)}" class="btn ${state.domain === d ? 'btn-active' : ''}" style="padding:3px 8px;font-size:11px">${esc(d)}</button>`
+        `<button type="button" data-gdom="${esc(d)}" class="btn ${state.domain === d ? 'btn-active' : ''}" style="padding:3px 8px;font-size:11px">${esc(domainLabel(d))}</button>`
       )).join('');
       domWrap.querySelectorAll('[data-gdom]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -115,7 +124,7 @@
             <div style="font-size:12px;font-weight:600;color:var(--fg)">${esc(item.term_en)}</div>
             ${item.term_zh ? `<div style="font-size:11px;color:var(--fg-secondary)">${esc(item.term_zh)}</div>` : ''}
           </div>
-          <span class="badge ${domainBadgeClass(item.domain)}" style="font-size:10px;padding:1px 6px;flex-shrink:0">${esc(item.domain)}</span>
+          <span class="badge ${domainBadgeClass(item.domain)}" style="font-size:10px;padding:1px 6px;flex-shrink:0">${esc(domainLabel(item.domain))}</span>
         </div>
         <div style="font-size:12px;color:var(--fg)"><strong>${isEn ? 'Visual:' : '画面表现：'}</strong>${esc(item.visual_cue)}</div>
         <div style="font-size:11px;color:var(--fg-secondary)"><strong>${isEn ? 'Mechanism:' : '核心机制：'}</strong>${esc(item.mechanism)}</div>
@@ -201,9 +210,15 @@
   }
 
   app.openGlossary = openGlossaryWithQuery;
+  let lastLang = '';
   app.onRender(() => {
+    const curLang = app.getLang();
     if (!state.loaded && app.getRightTab() === 'glossary') {
+      lastLang = curLang;
       fetchGlossary();
+    } else if (state.loaded && lastLang !== curLang) {
+      lastLang = curLang;
+      renderGlossary();
     }
   });
 

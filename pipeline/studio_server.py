@@ -240,7 +240,14 @@ class StudioStateManager(StudioJobs):
         self.lang: str = "zh"
         self.onboarding_completed: bool = False
         self.mcp_dispatch_hold: bool = False
-        self.graph_layout: dict[str, Any] = {"nodes": {}, "custom_edges": []}
+        self.graph_layout: dict[str, Any] = {
+            "nodes": {},
+            "custom_nodes": [],
+            "node_ports": {},
+            "edges": [],
+            "edges_customized": False,
+            "custom_edges": [],
+        }
         self.logs: list[dict[str, Any]] = []
         self.mcp_activity: list[dict[str, Any]] = []
         self.mcp_queue: list[dict[str, Any]] = []
@@ -298,11 +305,7 @@ class StudioStateManager(StudioJobs):
             if isinstance(raw.get("mcp_dispatch_hold"), bool):
                 self.mcp_dispatch_hold = raw["mcp_dispatch_hold"]
             if isinstance(raw.get("graph_layout"), dict):
-                gl = raw["graph_layout"]
-                self.graph_layout = {
-                    "nodes": dict(gl.get("nodes") or {}) if isinstance(gl.get("nodes"), dict) else {},
-                    "custom_edges": list(gl.get("custom_edges") or []) if isinstance(gl.get("custom_edges"), list) else [],
-                }
+                self.graph_layout = self._sanitize_graph_layout(raw["graph_layout"], merge_existing=False)
             if isinstance(raw.get("custom_agents"), list):
                 self.custom_agents = raw["custom_agents"]
             if isinstance(raw.get("stages"), dict):
@@ -428,25 +431,145 @@ class StudioStateManager(StudioJobs):
         self.broadcast("state", snap)
         return {"mcp_dispatch_hold": self.mcp_dispatch_hold, "state": snap}
 
-    def save_graph_layout(self, body: dict[str, Any]) -> dict[str, Any]:
+    def _sanitize_port_list(self, raw_ports: Any, fallback_prefix: str) -> list[dict[str, Any]]:
+        if not isinstance(raw_ports, list):
+            return []
+        allowed_kinds = {"any", "prompt", "image", "mesh", "json", "control"}
+        out: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for idx, item in enumerate(raw_ports[:12]):
+            if not isinstance(item, dict):
+                continue
+            pid = str(item.get("id") or f"{fallback_prefix}_{idx}").strip()[:32]
+            if not pid or pid in seen:
+                continue
+            seen.add(pid)
+            label = str(item.get("label") or pid).strip()[:28] or pid
+            kind = str(item.get("kind") or "any").strip().lower()
+            if kind not in allowed_kinds:
+                kind = "any"
+            out.append({
+                "id": pid,
+                "label": label,
+                "kind": kind,
+                "custom": bool(item.get("custom", False)),
+            })
+        return out
+
+    def _sanitize_graph_layout(self, body: dict[str, Any], *, merge_existing: bool) -> dict[str, Any]:
+        base = copy.deepcopy(self.graph_layout) if merge_existing else {
+            "nodes": {},
+            "custom_nodes": [],
+            "node_ports": {},
+            "edges": [],
+            "edges_customized": False,
+            "custom_edges": [],
+        }
+
         nodes_in = body.get("nodes")
+        if isinstance(nodes_in, dict):
+            cleaned_nodes: dict[str, dict[str, int]] = {}
+            for nid, pos in list(nodes_in.items())[:64]:
+                if isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float)):
+                    cleaned_nodes[str(nid)[:40]] = {
+                        "x": int(round(max(-1000, min(4000, float(pos["x"]))))),
+                        "y": int(round(max(-800, min(3000, float(pos["y"]))))),
+                    }
+            base["nodes"] = cleaned_nodes
+
+        cnodes_in = body.get("custom_nodes")
+        if isinstance(cnodes_in, list):
+            cleaned_cnodes: list[dict[str, Any]] = []
+            seen_ids: set[str] = set()
+            for item in cnodes_in[:48]:
+                if not isinstance(item, dict):
+                    continue
+                cid = str(item.get("id") or "").strip()[:40]
+                if not cid or cid in seen_ids:
+                    continue
+                seen_ids.add(cid)
+                accent = str(item.get("accent") or "#38bdf8").strip()
+                if not re.fullmatch(r"#[0-9a-fA-F]{3,8}", accent):
+                    accent = "#38bdf8"
+                cleaned_cnodes.append({
+                    "id": cid,
+                    "code": (str(item.get("code") or "C").strip()[:12] or "C"),
+                    "title": (str(item.get("title") or "Custom Node").strip()[:64] or "Custom Node"),
+                    "category": str(item.get("category") or "custom").strip()[:24],
+                    "accent": accent,
+                    "endpoint": str(item.get("endpoint") or "").strip()[:160],
+                    "note": str(item.get("note") or "").strip()[:160],
+                })
+            base["custom_nodes"] = cleaned_cnodes
+
+        ports_in = body.get("node_ports")
+        if isinstance(ports_in, dict):
+            cleaned_ports: dict[str, dict[str, list[dict[str, Any]]]] = {}
+            for nid, pconf in list(ports_in.items())[:64]:
+                if not isinstance(pconf, dict):
+                    continue
+                key = str(nid).strip()[:40]
+                if not key:
+                    continue
+                cleaned_ports[key] = {
+                    "inputs": self._sanitize_port_list(pconf.get("inputs"), "in"),
+                    "outputs": self._sanitize_port_list(pconf.get("outputs"), "out"),
+                }
+            base["node_ports"] = cleaned_ports
+
+        if isinstance(body.get("edges_customized"), bool):
+            base["edges_customized"] = body["edges_customized"]
+
+        edges_full = body.get("edges")
+        if isinstance(edges_full, list):
+            cleaned_full: list[dict[str, Any]] = []
+            seen_edges: set[tuple[str, str, str, str]] = set()
+            for idx, edge in enumerate(edges_full[:160]):
+                if not isinstance(edge, dict):
+                    continue
+                src = str(edge.get("from") or "").strip()[:40]
+                dst = str(edge.get("to") or "").strip()[:40]
+                if not src or not dst or src == dst:
+                    continue
+                src_port = str(edge.get("fromPort") or edge.get("from_port") or "out_0").strip()[:32]
+                dst_port = str(edge.get("toPort") or edge.get("to_port") or "in_0").strip()[:32]
+                sig = (src, src_port, dst, dst_port)
+                if sig in seen_edges:
+                    continue
+                seen_edges.add(sig)
+                cleaned_full.append({
+                    "id": str(edge.get("id") or f"e_{idx}_{src}_{dst}")[:64],
+                    "from": src,
+                    "fromPort": src_port,
+                    "to": dst,
+                    "toPort": dst_port,
+                    "label": str(edge.get("label") or "").strip()[:32],
+                    "loop": bool(edge.get("loop", False)),
+                    "custom": bool(edge.get("custom", True)),
+                })
+            base["edges"] = cleaned_full
+
         edges_in = body.get("custom_edges")
+        if isinstance(edges_in, list):
+            cleaned_edges: list[dict[str, str]] = []
+            for edge in edges_in[:64]:
+                if isinstance(edge, dict) and edge.get("from") and edge.get("to") and edge["from"] != edge["to"]:
+                    item: dict[str, str] = {
+                        "from": str(edge["from"])[:40],
+                        "to": str(edge["to"])[:40],
+                    }
+                    if edge.get("fromPort"):
+                        item["fromPort"] = str(edge["fromPort"])[:32]
+                    if edge.get("toPort"):
+                        item["toPort"] = str(edge["toPort"])[:32]
+                    cleaned_edges.append(item)
+            base["custom_edges"] = cleaned_edges
+
+        return base
+
+    def save_graph_layout(self, body: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
-            if isinstance(nodes_in, dict):
-                cleaned_nodes: dict[str, dict[str, int]] = {}
-                for nid, pos in nodes_in.items():
-                    if isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float)):
-                        cleaned_nodes[str(nid)[:32]] = {
-                            "x": int(round(max(-400, min(2400, float(pos["x"]))))),
-                            "y": int(round(max(-400, min(1600, float(pos["y"]))))),
-                        }
-                self.graph_layout["nodes"] = cleaned_nodes
-            if isinstance(edges_in, list):
-                cleaned_edges: list[dict[str, str]] = []
-                for edge in edges_in[:32]:
-                    if isinstance(edge, dict) and edge.get("from") and edge.get("to") and edge["from"] != edge["to"]:
-                        cleaned_edges.append({"from": str(edge["from"])[:32], "to": str(edge["to"])[:32]})
-                self.graph_layout["custom_edges"] = cleaned_edges
+            self.graph_layout = self._sanitize_graph_layout(body, merge_existing=True)
             self._save_persisted()
             out = copy.deepcopy(self.graph_layout)
         self.broadcast("state", self.snapshot_state())

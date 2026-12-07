@@ -14,29 +14,287 @@
 .col-left,
 .col-right {
   gap: 10px !important;
-  padding: 10px !important;
+  padding: 10px 11px !important;
+}
+
+.col-left {
+  background: transparent !important;
+  border-right: 1px solid rgba(148, 163, 184, 0.12) !important;
 }
 
 .col-left > .panel-sec,
 .col-right > .panel-sec {
   position: relative;
   margin: 0 !important;
-  padding: 12px !important;
-  border: 1px solid var(--border) !important;
-  border-radius: 12px !important;
+  padding: 13px !important;
+  border: 1px solid rgba(148, 163, 184, 0.16) !important;
+  border-radius: 14px !important;
   background: var(--card) !important;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 16px rgba(0, 0, 0, 0.14);
+  transition: border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme="light"] .col-left > .panel-sec,
 [data-theme="light"] .col-right > .panel-sec {
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
 }
 
 .col-left > .panel-sec:hover,
 .col-right > .panel-sec:hover {
-  border-color: var(--border-strong) !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+}
+
+/* --- Left Rail Refined Form Controls, Dropzone, Specs Strip & Stage Rows --- */
+.left-field-lbl {
+  font-size: 11px;
+  color: var(--fg-muted);
+  letter-spacing: 0.01em;
+}
+
+.left-upload-zone {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed rgba(91, 105, 245, 0.48);
+  background: rgba(91, 105, 245, 0.08);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.left-upload-zone:hover {
+  background: rgba(91, 105, 245, 0.16);
+  border-color: var(--primary);
+}
+
+.left-upload-zone:active {
+  transform: scale(0.98);
+}
+
+.btn-soft-primary {
+  background: rgba(91, 105, 245, 0.14) !important;
+  border: 1px solid rgba(91, 105, 245, 0.42) !important;
+  color: var(--fg) !important;
+  font-weight: 600;
+}
+
+.btn-soft-primary:hover {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-fg) !important;
+}
+
+.bl-specs-strip {
+  display: grid;
+  grid-template-columns: 1.25fr 0.85fr 0.9fr;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: var(--code-bg);
+}
+
+.bl-spec-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bl-spec-k {
+  font-size: 10px;
+  color: var(--fg-muted);
+}
+
+.bl-spec-v {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-left .input,
+.col-left .textarea,
+.col-left .select,
+.col-right .input,
+.col-right .textarea,
+.col-right .select {
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.36);
+  transition: border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="light"] .col-left .input,
+[data-theme="light"] .col-left .textarea,
+[data-theme="light"] .col-left .select,
+[data-theme="light"] .col-right .input,
+[data-theme="light"] .col-right .textarea,
+[data-theme="light"] .col-right .select {
+  background: rgba(15, 23, 42, 0.03);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.col-left .input:focus,
+.col-left .textarea:focus,
+.col-left .select:focus,
+.col-right .input:focus,
+.col-right .textarea:focus,
+.col-right .select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(91, 105, 245, 0.16);
+}
+
+.col-left .textarea,
+.col-right .textarea {
+  resize: none;
+  line-height: 1.5;
+  padding: 8px 10px;
+}
+
+.col-left select.select,
+.col-right select.select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  cursor: pointer;
+}
+
+.col-left select.select::picker-icon,
+.col-right select.select::picker-icon {
+  display: none;
+}
+
+/* Smooth modern stage list rows (replaces heavy repeated amber pills) */
+.stage-row-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg-secondary);
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+  transition: background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stage-row-btn:hover {
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--fg);
+}
+
+.stage-row-btn:active {
+  transform: scale(0.985);
+}
+
+.stage-row-btn.active {
+  background: var(--selected-bg);
+  border-color: rgba(91, 105, 245, 0.45);
+  color: var(--fg);
+}
+
+.stage-row-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary);
+}
+
+.stage-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.stage-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.45);
+}
+
+.stage-dot.ok {
+  background: var(--success);
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.6);
+}
+
+.stage-dot.warn {
+  background: var(--warning);
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.5);
+}
+
+.stage-row-code {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--fg-muted);
+  min-width: 30px;
+}
+
+.stage-row-btn.active .stage-row-code {
+  color: var(--primary);
+}
+
+.stage-row-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-row-btn.active .stage-row-label {
+  font-weight: 600;
+}
+
+.stage-row-status {
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.stage-row-status.ok {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.stage-row-status.warn {
+  color: var(--warning);
+}
+
+.left-empty-hint {
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px dashed rgba(148, 163, 184, 0.18);
+  background: rgba(148, 163, 184, 0.03);
+  font-size: 11px;
+  color: var(--fg-muted);
+  text-align: center;
 }
 
 .frame-box {
@@ -56,8 +314,7 @@
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
   padding: 1px 7px;
   border-radius: 6px;
   border: 1px solid var(--border-strong);
@@ -156,23 +413,32 @@
   overflow: visible;
 }
 
+.ng-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 15;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
 .ng-edge {
   fill: none;
   stroke: var(--border-strong);
   stroke-width: 2.2;
-  pointer-events: stroke;
-  cursor: pointer;
-  transition: stroke 0.18s ease, stroke-width 0.18s ease, opacity 0.18s ease;
+  pointer-events: none;
+  transition: stroke 0.16s ease, stroke-width 0.16s ease, opacity 0.16s ease;
 }
 
-.ng-edge:hover {
-  stroke: var(--primary);
-  stroke-width: 3;
-}
-
+.ng-edge.is-hover,
 .ng-edge.is-highlight {
   stroke: var(--primary);
   stroke-width: 2.8;
+}
+
+.ng-edge.is-selected {
+  stroke: var(--warning) !important;
+  stroke-width: 3.4 !important;
+  opacity: 1 !important;
 }
 
 .ng-edge.is-done {
@@ -181,7 +447,7 @@
 
 .ng-edge.is-loop {
   stroke-dasharray: 6 5;
-  opacity: 0.78;
+  opacity: 0.82;
 }
 
 .ng-edge-flow {
@@ -196,9 +462,50 @@
 .ng-edge-draft {
   fill: none;
   stroke: var(--warning);
-  stroke-width: 2.4;
+  stroke-width: 2.6;
   stroke-dasharray: 6 4;
   pointer-events: none;
+}
+
+.ng-edge-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.ng-edge-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--warning);
+  background: var(--card);
+  color: var(--fg);
+  font-size: 10px;
+  font-family: var(--font-mono);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.ng-edge-pill-del {
+  border: none;
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--danger);
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ng-edge-pill-del:hover {
+  background: var(--danger);
+  color: #fff;
 }
 
 @keyframes ngFlowDash {
@@ -206,10 +513,10 @@
   to { stroke-dashoffset: 0; }
 }
 
-/* --- 3. Draggable Node Cards (Small Framed Boxes with Ports) --- */
+/* --- 3. Draggable Node Cards (Small Framed Boxes with Multi-Ports) --- */
 .ng-node {
   position: absolute;
-  width: 244px;
+  width: 256px;
   border-radius: 12px;
   border: 1.5px solid var(--border);
   background: var(--card);
@@ -242,16 +549,54 @@
   border-color: var(--success);
 }
 
+.ng-node.is-custom {
+  border-style: solid;
+}
+
 .ng-node-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 5px;
+  padding: 7px 9px;
   border-bottom: 1px solid var(--border);
   border-radius: 10px 10px 0 0;
   background: var(--elevated);
   cursor: move;
+}
+
+.ng-node-head-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.ng-node-icon-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ng-node-icon-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--card);
+  color: var(--fg);
+}
+
+.ng-node-icon-btn.is-danger:hover {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .ng-node-accent {
@@ -270,18 +615,151 @@
   white-space: nowrap;
 }
 
-.ng-node-body {
-  padding: 9px 10px;
+/* Multi-Port Access Points Section inside Node Card */
+.ng-ports-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  background: rgba(148, 163, 184, 0.03);
+}
+
+.ng-ports-col {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ng-ports-col-out {
+  align-items: flex-end;
+}
+
+.ng-port-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 20px;
+  max-width: 100%;
+}
+
+.ng-port-item-in {
+  padding-left: 11px;
+  padding-right: 4px;
+}
+
+.ng-port-item-out {
+  padding-right: 11px;
+  padding-left: 4px;
+  flex-direction: row-reverse;
+}
+
+.ng-port-dot {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 2px solid var(--card);
+  background: var(--port-color, var(--primary));
+  transform: translateY(-50%);
+  cursor: crosshair;
+  z-index: 6;
+  padding: 0;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.ng-port-item-in .ng-port-dot {
+  left: -7.5px;
+}
+
+.ng-port-item-out .ng-port-dot {
+  right: -7.5px;
+}
+
+.ng-port-dot:hover,
+.ng-port-dot.is-linking {
+  transform: translateY(-50%) scale(1.32);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.45);
+}
+
+.ng-port-dot.is-target-ready {
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.42);
+  transform: translateY(-50%) scale(1.18);
+}
+
+.ng-port-dot.is-drop-hover {
+  transform: translateY(-50%) scale(1.45);
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.55);
+}
+
+.ng-port-name {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--fg-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+
+.ng-port-rm {
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 10px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.ng-port-item:hover .ng-port-rm {
+  opacity: 1;
+}
+
+.ng-port-rm:hover {
+  color: var(--danger);
+}
+
+.ng-port-add-mini {
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--fg-muted);
+  border-radius: 5px;
+  font-size: 10px;
+  padding: 1px 6px;
+  margin: 0 8px;
+  cursor: pointer;
+  align-self: flex-start;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+
+.ng-ports-col-out .ng-port-add-mini {
+  align-self: flex-end;
+}
+
+.ng-port-add-mini:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.ng-node-body {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   font-size: 11px;
   color: var(--fg-secondary);
 }
 
 .ng-node-thumb {
   width: 100%;
-  height: 74px;
+  height: 68px;
   object-fit: contain;
   border-radius: 7px;
   border: 1px solid var(--border);
@@ -295,11 +773,24 @@
   font-size: 11px;
 }
 
+.ng-node-endpoint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--fg-muted);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ng-node-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  padding: 7px 10px 9px;
+  padding: 6px 10px 8px;
   border-top: 1px solid var(--border);
 }
 
@@ -309,41 +800,187 @@
   font-size: 11px;
 }
 
-/* Input / Output Ports */
-.ng-port {
+/* Floating Compact Popovers inside Node Graph Canvas */
+.ng-popover {
   position: absolute;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  border: 2px solid var(--card);
-  background: var(--primary);
-  transform: translateY(-50%);
-  cursor: crosshair;
-  z-index: 4;
-  transition: transform 0.14s ease, background-color 0.14s ease;
+  top: 10px;
+  right: 10px;
+  width: 330px;
+  max-width: calc(100% - 20px);
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--card);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 30;
+  user-select: text;
 }
 
-.ng-port:hover,
-.ng-port.is-linking {
-  transform: translateY(-50%) scale(1.28);
-  background: var(--warning);
+.ng-popover-sm {
+  width: 292px;
 }
 
-.ng-port-in {
-  left: -8px;
-  background: var(--fg-muted);
+.ng-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.ng-port-out {
-  right: -8px;
-  background: var(--primary);
+.ng-pop-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg);
 }
 
-.ng-port-label {
-  font-family: var(--font-mono);
+.ng-pop-x {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--fg-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ng-pop-x:hover {
+  border-color: var(--primary);
+  color: var(--fg);
+}
+
+.ng-tpl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ng-tpl-chip {
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--fg-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ng-tpl-chip:hover,
+.ng-tpl-chip.is-active {
+  border-color: var(--primary);
+  background: var(--selected-bg);
+  color: var(--fg);
+}
+
+.ng-pop-grid {
+  display: flex;
+  gap: 6px;
+}
+
+.ng-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ng-field > span {
   font-size: 10px;
   color: var(--fg-muted);
+}
+
+.ng-field input {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.ng-field input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.ng-color-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ng-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ng-swatch.is-active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.ng-dir-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.ng-dir-btn {
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--fg-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ng-dir-btn.is-active {
+  border-color: var(--primary);
+  background: var(--selected-bg);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ng-kind-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ng-kind-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--fg-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ng-kind-chip i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.ng-kind-chip.is-active {
+  border-color: var(--primary);
+  background: var(--selected-bg);
+  color: var(--fg);
 }
 
 .ng-hud {
@@ -361,4 +998,196 @@
   color: var(--fg-secondary);
   pointer-events: auto;
   z-index: 15;
+}
+
+/* --- 4. Smooth Visual Motion, Custom Scrollbars & Right-Rail Flex Fill --- */
+:root {
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Sleek thin scrollbars without harsh native arrow buttons */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+  transition: background-color 0.2s var(--ease-smooth);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Keep desktop workbench locked cleanly to viewport height (0px jump/resize across 2D/Gen/Mesh/Tex/QC) */
+@media (min-width: 1181px) {
+  #studio-view.shell:not(.hidden) {
+    height: 100vh;
+    max-height: 100vh;
+    overflow: hidden;
+  }
+
+  #studio-view.shell .workspace {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  #studio-view.shell .col-left {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  #studio-view.shell .col-center {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  #studio-view.shell .col-center > #panel-nodegraph,
+  #studio-view.shell .col-center > #panel-turnaround2d,
+  #studio-view.shell .col-center > #panel-blender-live,
+  #studio-view.shell .col-center > #panel-viewport3d {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  #studio-view.shell .ng-canvas-wrap,
+  #studio-view.shell .viewport-box {
+    min-height: 0 !important;
+  }
+
+  #studio-view.shell .col-right {
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
+#left-turnaround-card:not(.hidden),
+#left-modeling-card:not(.hidden) {
+  animation: uiPanelEnter 0.2s var(--ease-smooth) both;
+}
+
+/* Keep right-rail panels smoothly filling full vertical height with zero dead bottom void */
+.col-right {
+  min-height: 0;
+}
+
+.col-right > .panel-sec:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  animation: uiPanelEnter 0.22s var(--ease-smooth) both;
+}
+
+.col-center > #panel-nodegraph:not(.hidden),
+.col-center > #panel-turnaround2d:not(.hidden),
+.col-center > #panel-blender-live:not(.hidden),
+.col-center > #panel-viewport3d:not(.hidden) {
+  animation: uiPanelEnter 0.24s var(--ease-smooth) both;
+}
+
+.drawer:not(.hidden),
+.ng-popover:not(.hidden),
+.modal-box {
+  animation: uiPopoverEnter 0.22s var(--ease-smooth) both;
+}
+
+.ng-world.is-smooth-pan {
+  transition: transform 0.32s var(--ease-smooth);
+}
+
+/* Tactile smooth transitions on clickable UI controls */
+.btn,
+.tab,
+.step-btn,
+.model-chip,
+.effort-tick,
+.ng-tpl-chip,
+.ng-kind-chip,
+.ng-dir-btn,
+.ng-port-add-mini,
+.ng-node-icon-btn,
+.list-item,
+.log-item,
+.frame-box {
+  transition:
+    background-color 0.18s var(--ease-smooth),
+    border-color 0.18s var(--ease-smooth),
+    color 0.18s var(--ease-smooth),
+    box-shadow 0.2s var(--ease-smooth),
+    transform 0.16s var(--ease-smooth),
+    opacity 0.18s var(--ease-smooth);
+}
+
+.btn:active,
+.tab:active,
+.step-btn:active,
+.model-chip:active,
+.ng-tpl-chip:active,
+.ng-kind-chip:active,
+.ng-dir-btn:active,
+.agent-card:active {
+  transform: scale(0.975);
+}
+
+.log-item:hover,
+.frame-box:hover {
+  border-color: var(--border-strong);
+}
+
+/* Smooth fade-in for newly switched panels and floating popovers */
+@keyframes uiPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiPopoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

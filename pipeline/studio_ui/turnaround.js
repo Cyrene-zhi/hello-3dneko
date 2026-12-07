@@ -17,10 +17,11 @@
     const isEn = app.getLang() === 'en';
     const esc = app.escHtml;
 
-    // Auto-switch stage view gently when user enters a 2D stage for the first time
+    // Keep FLOW Node Graph steady when switching stages; only auto-switch if coming from another non-graph view
     if (state.lastStageId !== st.id) {
+      const prevStage = state.lastStageId;
       state.lastStageId = st.id;
-      if (st.kind === 'concept_2d' && app.getMode() !== 'turnaround2d') {
+      if (prevStage !== null && st.kind === 'concept_2d' && app.getMode() !== 'nodegraph' && app.getMode() !== 'turnaround2d') {
         app.setMode('turnaround2d');
         return;
       }
@@ -225,7 +226,8 @@
             }),
           });
           app.switchRightTab('stream');
-          app.toast(res.bundle ? '三视图生成并切片完成' : `已触发 ${channel} (${mode})`);
+          const isEn = app.getLang() === 'en';
+          app.toast(res.bundle ? (isEn ? 'Turnaround generated & sliced' : '三视图生成并切片完成') : (isEn ? `Triggered ${channel} (${mode})` : `已触发 ${channel} (${mode})`));
         } catch (err) {
           app.toast(err.message, true);
         }
