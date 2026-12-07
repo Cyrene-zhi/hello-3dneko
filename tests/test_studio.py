@@ -20,7 +20,7 @@ from unittest import mock
 from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT, require_blender
 from pipeline.studio_mcp import process_mcp_line
 from pipeline.studio_mcp_tools import inspect_retopo_progress
-from pipeline.studio_server import StudioStateManager, create_studio_server
+from pipeline.studio_server import StudioStateManager, _split_cli, create_studio_server
 
 EXPECTED_MCP_TOOLS = frozenset(
     {
@@ -123,6 +123,18 @@ def _write_minimal_glb(path: Path) -> Path:
     )
     path.write_bytes(glb)
     return path
+
+
+class StudioCliTests(unittest.TestCase):
+    def test_split_cli_with_quoted_option_value(self) -> None:
+        with mock.patch("pipeline.studio_server.os.name", "posix"):
+            args = _split_cli('"/opt/example cli/agent" --title="你好 Studio" {prompt}')
+        self.assertEqual(args, ["/opt/example cli/agent", "--title=你好 Studio", "{prompt}"])
+
+    def test_split_cli_preserves_windows_backslashes(self) -> None:
+        with mock.patch("pipeline.studio_server.os.name", "nt"):
+            args = _split_cli(r'"tools\example cli\agent.exe" {prompt}')
+        self.assertEqual(args, [r"tools\example cli\agent.exe", "{prompt}"])
 
 
 class StudioServerTests(unittest.TestCase):
