@@ -388,6 +388,10 @@ def make_handler(
                     self._send_json(HTTPStatus.OK, manager.set_mcp_dispatch_hold(bool(body.get("hold", False))))
                     return
 
+                if path == "/api/graph/layout":
+                    self._send_json(HTTPStatus.OK, manager.save_graph_layout(body if isinstance(body, dict) else {}))
+                    return
+
                 if path == "/api/circuit-breaker/reset":
                     self._send_json(HTTPStatus.OK, manager.reset_circuit_breaker())
                     return

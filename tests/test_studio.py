@@ -1555,6 +1555,25 @@ class StudioServerTests(unittest.TestCase):
         self.assertFalse(cb["tripped"])
         self.assertEqual(cb["consecutive_failures"], 0)
 
+        # Node graph layout persistence + static CSS/JS asset delivery
+        code, saved_layout = _req(
+            f"{self.base_url}/api/graph/layout",
+            method="POST",
+            body={
+                "nodes": {"n_brief": {"x": 50, "y": 60}, "n_turnaround": {"x": 360, "y": 60}},
+                "custom_edges": [{"from": "n_brief", "to": "n_modeling"}],
+            },
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(saved_layout["nodes"]["n_brief"], {"x": 50, "y": 60})
+        self.assertEqual(len(saved_layout["custom_edges"]), 1)
+        with urllib.request.urlopen(f"{self.base_url}/static/node_studio.css", timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn(b".ng-node", resp.read())
+        with urllib.request.urlopen(f"{self.base_url}/static/node_graph.js", timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn(b"DEFAULT_EDGES", resp.read())
+
 
 if __name__ == "__main__":
     unittest.main()

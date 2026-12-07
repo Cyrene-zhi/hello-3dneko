@@ -240,6 +240,7 @@ class StudioStateManager(StudioJobs):
         self.lang: str = "zh"
         self.onboarding_completed: bool = False
         self.mcp_dispatch_hold: bool = False
+        self.graph_layout: dict[str, Any] = {"nodes": {}, "custom_edges": []}
         self.logs: list[dict[str, Any]] = []
         self.mcp_activity: list[dict[str, Any]] = []
         self.mcp_queue: list[dict[str, Any]] = []
@@ -296,6 +297,12 @@ class StudioStateManager(StudioJobs):
                 self.onboarding_completed = raw["onboarding_completed"]
             if isinstance(raw.get("mcp_dispatch_hold"), bool):
                 self.mcp_dispatch_hold = raw["mcp_dispatch_hold"]
+            if isinstance(raw.get("graph_layout"), dict):
+                gl = raw["graph_layout"]
+                self.graph_layout = {
+                    "nodes": dict(gl.get("nodes") or {}) if isinstance(gl.get("nodes"), dict) else {},
+                    "custom_edges": list(gl.get("custom_edges") or []) if isinstance(gl.get("custom_edges"), list) else [],
+                }
             if isinstance(raw.get("custom_agents"), list):
                 self.custom_agents = raw["custom_agents"]
             if isinstance(raw.get("stages"), dict):
@@ -352,6 +359,7 @@ class StudioStateManager(StudioJobs):
             "lang": self.lang,
             "onboarding_completed": self.onboarding_completed,
             "mcp_dispatch_hold": self.mcp_dispatch_hold,
+            "graph_layout": self.graph_layout,
             "custom_agents": self.custom_agents,
             "stages": self.stages,
         }
@@ -419,6 +427,30 @@ class StudioStateManager(StudioJobs):
         snap = self.snapshot_state()
         self.broadcast("state", snap)
         return {"mcp_dispatch_hold": self.mcp_dispatch_hold, "state": snap}
+
+    def save_graph_layout(self, body: dict[str, Any]) -> dict[str, Any]:
+        nodes_in = body.get("nodes")
+        edges_in = body.get("custom_edges")
+        with self._lock:
+            if isinstance(nodes_in, dict):
+                cleaned_nodes: dict[str, dict[str, int]] = {}
+                for nid, pos in nodes_in.items():
+                    if isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float)):
+                        cleaned_nodes[str(nid)[:32]] = {
+                            "x": int(round(max(-400, min(2400, float(pos["x"]))))),
+                            "y": int(round(max(-400, min(1600, float(pos["y"]))))),
+                        }
+                self.graph_layout["nodes"] = cleaned_nodes
+            if isinstance(edges_in, list):
+                cleaned_edges: list[dict[str, str]] = []
+                for edge in edges_in[:32]:
+                    if isinstance(edge, dict) and edge.get("from") and edge.get("to") and edge["from"] != edge["to"]:
+                        cleaned_edges.append({"from": str(edge["from"])[:32], "to": str(edge["to"])[:32]})
+                self.graph_layout["custom_edges"] = cleaned_edges
+            self._save_persisted()
+            out = copy.deepcopy(self.graph_layout)
+        self.broadcast("state", self.snapshot_state())
+        return out
 
     def list_mcp_activity(
         self,
@@ -533,6 +565,7 @@ class StudioStateManager(StudioJobs):
                 "mcp_queue_len": len(self.mcp_queue),
                 "mcp_dispatch_hold": self.mcp_dispatch_hold,
                 "mcp_activity": copy.deepcopy(self.mcp_activity[:30]),
+                "graph_layout": copy.deepcopy(self.graph_layout),
                 "circuit_breaker": self.get_circuit_breaker_status(),
                 "last_handshake": copy.deepcopy(self.last_handshake),
                 "active_jobs": [

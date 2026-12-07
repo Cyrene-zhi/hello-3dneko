@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hello 3DNeko Studio · Headless Blender &amp; Agent Workbench</title>
+  <link rel="stylesheet" href="/static/node_studio.css" />
   <style>
     :root, [data-theme="dark"] {
       --bg: #0b0f17;
@@ -618,7 +619,7 @@
           </div>
         </div>
 
-        <div class="row" style="gap:6px;flex-wrap:wrap">
+        <div class="box-group">
           <nav class="stepper" id="stage-stepper" aria-label="Pipeline Stages"></nav>
           <div class="row" style="gap:3px">
             <button id="btn-preset-classic" type="button" class="btn btn-active" style="padding:3px 7px;font-size:11px" title="经典 S1-S3 通用槽位">3 步</button>
@@ -626,7 +627,7 @@
           </div>
         </div>
 
-        <div class="row" style="flex-wrap:wrap">
+        <div class="box-group" style="flex-wrap:wrap">
           <button id="btn-open-glossary" type="button" class="btn" title="125+ 图形学与 3D 术语库（快捷键 K）">术语库 (K)</button>
           <button id="btn-open-monitor" type="button" class="btn" title="AI API 与 MCP 实时任务监控">任务监控</button>
           <button id="btn-open-setup" type="button" class="btn" title="打开首次部署检测页">部署向导</button>
@@ -706,7 +707,7 @@
       <aside class="col-left">
         <section id="left-turnaround-card" class="panel-sec stack hidden">
           <div class="sec-head" style="margin-bottom:0">
-            <h2 class="sec-title">2D 三视图制造工坊</h2>
+            <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">N2</span><h2 class="sec-title">2D 三视图制造工坊</h2></div>
             <span class="badge badge-ok" style="font-size:10px">40° A-Pose</span>
           </div>
           <div class="stack" style="gap:6px">
@@ -738,7 +739,7 @@
 
         <section id="left-modeling-card" class="panel-sec stack hidden">
           <div class="sec-head" style="margin-bottom:0">
-            <h2 class="sec-title">AI 3D 建模控制台</h2>
+            <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">N3</span><h2 class="sec-title">AI 3D 建模控制台</h2></div>
             <span id="mod-provider-badge" class="badge mono" style="font-size:10px">-</span>
           </div>
           <div class="stack" style="gap:6px">
@@ -767,7 +768,7 @@
 
         <section class="panel-sec stack">
           <div class="sec-head" style="margin-bottom:0">
-            <h2 id="t-bl-panel" class="sec-title">无头 Blender 实机控制</h2>
+            <div class="row" style="gap:6px"><span class="frame-tag">N4</span><h2 id="t-bl-panel" class="sec-title">无头 Blender 实机控制</h2></div>
             <button id="btn-blender-probe" type="button" class="btn" style="padding:4px 8px">探针校验</button>
           </div>
           <div style="font-size:12px;color:var(--fg-secondary);display:flex;flex-direction:column;gap:4px">
@@ -799,7 +800,7 @@
 
         <section class="panel-sec">
           <div class="sec-head">
-            <h2 id="t-stages" class="sec-title">管线阶段</h2>
+            <div class="row" style="gap:6px"><span class="frame-tag">FLOW</span><h2 id="t-stages" class="sec-title">管线阶段</h2></div>
             <span id="left-stages-count" class="mono muted-text" style="font-size:12px">3</span>
           </div>
           <div id="left-stages" class="stack" style="gap:4px"></div>
@@ -807,7 +808,7 @@
 
         <section class="panel-sec">
           <div class="sec-head">
-            <h2 id="t-snaps" class="sec-title">快照回滚点</h2>
+            <div class="row" style="gap:6px"><span class="frame-tag">SNAP</span><h2 id="t-snaps" class="sec-title">快照回滚点</h2></div>
             <span id="left-snap-tag" class="mono muted-text" style="font-size:12px">S1</span>
           </div>
           <div id="left-snaps" class="stack" style="gap:4px"></div>
@@ -818,6 +819,10 @@
       <section class="col-center">
         <div class="stage-bar">
           <div class="row" style="flex-wrap:wrap" role="tablist">
+            <button type="button" data-mode="nodegraph" class="btn mode-btn">
+              <span class="frame-tag" style="padding:0 4px">FLOW</span>
+              <span id="t-mode-graph">节点画布</span>
+            </button>
             <button type="button" data-mode="turnaround2d" class="btn mode-btn">
               <span id="t-mode-2d">2D 三视图工坊</span>
             </button>
@@ -847,6 +852,29 @@
               <span id="pin-mode-label">圈注打点（P）</span>
             </button>
             <button id="btn-pins-vis" type="button" class="btn">隐藏图钉</button>
+          </div>
+        </div>
+
+        <div id="panel-nodegraph" class="stack" style="flex:1;gap:0">
+          <div class="sub-bar" style="flex-wrap:wrap;gap:6px">
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <span class="frame-tag frame-tag-accent">NODE GRAPH</span>
+              <span style="font-size:12px;color:var(--fg-secondary)">拖动节点标题自由排布 · 点击输出圆点再点输入圆点可连线 · 滚轮缩放画布</span>
+            </div>
+            <div class="row" style="gap:5px">
+              <span id="ng-zoom-label" class="badge mono" style="font-size:11px">100%</span>
+              <button id="btn-ng-fit" type="button" class="btn" style="padding:3px 8px;font-size:11px">居中适配</button>
+              <button id="btn-ng-reset" type="button" class="btn" style="padding:3px 8px;font-size:11px">重置排布</button>
+            </div>
+          </div>
+          <div id="ng-canvas-wrap" class="ng-canvas-wrap">
+            <div id="ng-world" class="ng-world">
+              <svg id="ng-svg" class="ng-svg"></svg>
+              <div id="ng-nodes-layer"></div>
+            </div>
+            <div class="ng-hud mono">
+              <span>N1 术语 → N2 三视图 → N3 AI 3D → N4 Blender → N5 打点/MCP → N6 交付</span>
+            </div>
           </div>
         </div>
 
@@ -957,24 +985,24 @@
         </div>
 
         <div id="rpanel-dispatch" class="panel-sec stack" style="flex:1">
-          <div>
-            <div class="sec-head">
-              <h3 id="t-metrics" class="sec-title">当前阶段遥测</h3>
+          <div class="frame-box">
+            <div class="sec-head" style="margin-bottom:0">
+              <div class="row" style="gap:6px"><span class="frame-tag">DATA</span><h3 id="t-metrics" class="sec-title">当前阶段遥测</h3></div>
               <span id="stage-status-badge" class="badge"></span>
             </div>
             <div id="metrics-grid" class="metrics-grid"></div>
           </div>
 
-          <div>
-            <div class="sec-head">
-              <h3 id="t-tickets" class="sec-title">视觉圈注工单</h3>
+          <div class="frame-box">
+            <div class="sec-head" style="margin-bottom:0">
+              <div class="row" style="gap:6px"><span class="frame-tag">PINS</span><h3 id="t-tickets" class="sec-title">视觉圈注工单</h3></div>
               <span id="tickets-count" class="mono sec-text" style="font-size:12px">0</span>
             </div>
             <div id="tickets-list" class="stack" style="gap:8px;max-height:220px;overflow-y:auto"></div>
           </div>
 
-          <div class="stack" style="gap:7px;margin-top:auto;padding-top:10px;border-top:1px solid var(--border)">
-            <label for="dispatch-note" id="t-extra-lbl" class="sec-title">附加指令（随工单发给选定 Agent）</label>
+          <div class="frame-box" style="margin-top:auto">
+            <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">RUN</span><label for="dispatch-note" id="t-extra-lbl" class="sec-title">附加指令（随工单发给选定 Agent）</label></div>
             <textarea id="dispatch-note" class="textarea" rows="2"></textarea>
 
             <div class="between" style="font-size:12px;color:var(--fg-secondary)">
@@ -1029,47 +1057,56 @@
         </div>
 
         <div id="rpanel-stream" class="hidden panel-sec stack" style="flex:1;gap:8px">
-          <div class="between" style="flex-wrap:wrap;gap:6px">
-            <h3 id="t-stream-title" class="sec-title">任务进度与 MCP 实时监控</h3>
-            <span id="running-job-pill" class="badge hidden">运行中</span>
-          </div>
-          <div class="between" style="flex-wrap:wrap;gap:6px">
-            <button id="btn-mcp-hold" type="button" class="btn" style="padding:3px 8px;font-size:11px">MCP 派发：运行中</button>
-            <div class="row" style="gap:4px">
-              <span id="cb-status-pill" class="badge badge-ok mono" style="font-size:10px">付费护栏正常</span>
-              <button id="btn-cb-reset" type="button" class="btn hidden" style="padding:2px 6px;font-size:10px">复位</button>
+          <div class="frame-box">
+            <div class="between" style="flex-wrap:wrap;gap:6px">
+              <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">CTRL</span><h3 id="t-stream-title" class="sec-title">任务进度与 MCP 实时监控</h3></div>
+              <span id="running-job-pill" class="badge hidden">运行中</span>
+            </div>
+            <div class="between" style="flex-wrap:wrap;gap:6px">
+              <button id="btn-mcp-hold" type="button" class="btn" style="padding:3px 8px;font-size:11px">MCP 派发：运行中</button>
+              <div class="row" style="gap:4px">
+                <span id="cb-status-pill" class="badge badge-ok mono" style="font-size:10px">付费护栏正常</span>
+                <button id="btn-cb-reset" type="button" class="btn hidden" style="padding:2px 6px;font-size:10px">复位</button>
+              </div>
             </div>
           </div>
-          <div>
-            <div style="font-size:11px;color:var(--fg-secondary);margin-bottom:4px">进行中 / 最近任务</div>
-            <div id="monitor-jobs-list" class="stack" style="gap:6px;max-height:220px;overflow-y:auto"></div>
+          <div class="frame-box">
+            <div class="row" style="gap:6px"><span class="frame-tag">JOBS</span><span style="font-size:11px;font-weight:600;color:var(--fg)">进行中 / 最近任务</span></div>
+            <div id="monitor-jobs-list" class="stack" style="gap:6px;max-height:210px;overflow-y:auto"></div>
           </div>
-          <div class="between" style="gap:4px">
-            <div class="row" style="gap:4px">
-              <button type="button" data-mflt="all" class="btn btn-active" style="padding:2px 7px;font-size:11px">全部</button>
-              <button type="button" data-mflt="mcp" class="btn" style="padding:2px 7px;font-size:11px">MCP 活动</button>
-              <button type="button" data-mflt="logs" class="btn" style="padding:2px 7px;font-size:11px">系统日志</button>
+          <div class="frame-box" style="flex:1">
+            <div class="between" style="gap:4px">
+              <span class="frame-tag">STREAM</span>
+              <div class="row" style="gap:4px">
+                <button type="button" data-mflt="all" class="btn btn-active" style="padding:2px 7px;font-size:11px">全部</button>
+                <button type="button" data-mflt="mcp" class="btn" style="padding:2px 7px;font-size:11px">MCP 活动</button>
+                <button type="button" data-mflt="logs" class="btn" style="padding:2px 7px;font-size:11px">系统日志</button>
+              </div>
             </div>
+            <div id="monitor-mcp-list" class="stack mono" style="gap:5px;max-height:150px;overflow-y:auto"></div>
+            <div id="stream-list" class="stack mono" style="gap:6px;max-height:200px;overflow-y:auto"></div>
           </div>
-          <div id="monitor-mcp-list" class="stack mono" style="gap:5px;max-height:170px;overflow-y:auto"></div>
-          <div id="stream-list" class="stack mono" style="gap:6px;max-height:220px;overflow-y:auto"></div>
         </div>
 
         <div id="rpanel-glossary" class="hidden panel-sec stack" style="flex:1;gap:8px">
-          <div class="between">
-            <h3 id="t-glossary-title" class="sec-title">图形学与 AI 3D 术语库</h3>
-            <span id="glossary-count-badge" class="badge mono">125</span>
+          <div class="frame-box">
+            <div class="between">
+              <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">N1</span><h3 id="t-glossary-title" class="sec-title">图形学与 AI 3D 术语库</h3></div>
+              <span id="glossary-count-badge" class="badge mono">125</span>
+            </div>
+            <input id="glossary-search" class="input" placeholder="搜视觉感受（如：塑料、闪烁、穿模）或中英术语..." />
+            <select id="glossary-cat-select" class="select">
+              <option value="">全部 10 大分类</option>
+            </select>
+            <div id="glossary-domain-pills" class="row" style="flex-wrap:wrap;gap:4px"></div>
           </div>
-          <input id="glossary-search" class="input" placeholder="搜视觉感受（如：塑料、闪烁、穿模）或中英术语..." />
-          <select id="glossary-cat-select" class="select">
-            <option value="">全部 10 大分类</option>
-          </select>
-          <div id="glossary-domain-pills" class="row" style="flex-wrap:wrap;gap:4px"></div>
-          <div>
-            <div style="font-size:11px;color:var(--fg-secondary);margin-bottom:4px">快捷 Prompt 组合（点击直接插入当前框）</div>
+          <div class="frame-box">
+            <div class="row" style="gap:6px"><span class="frame-tag">COMBO</span><span style="font-size:11px;color:var(--fg-secondary)">快捷 Prompt 组合（点击直接插入）</span></div>
             <div id="glossary-presets" class="row" style="flex-wrap:wrap;gap:4px"></div>
           </div>
-          <div id="glossary-list" class="stack" style="gap:6px;max-height:430px;overflow-y:auto"></div>
+          <div class="frame-box" style="flex:1">
+            <div id="glossary-list" class="stack" style="gap:6px;max-height:380px;overflow-y:auto"></div>
+          </div>
         </div>
       </aside>
     </main>
@@ -1318,7 +1355,7 @@
     const ui = {
       serverState: null,
       lang: 'zh',
-      mode: 'blender_live',
+      mode: 'nodegraph',
       liveAngle: 'front',
       rightTab: 'dispatch',
       pinMode: false,
@@ -2343,5 +2380,6 @@
   <script src="/static/monitor.js"></script>
   <script src="/static/turnaround.js"></script>
   <script src="/static/modeling.js"></script>
+  <script src="/static/node_graph.js"></script>
 </body>
 </html>
