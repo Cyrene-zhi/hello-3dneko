@@ -106,6 +106,41 @@ def make_handler(
                 self._send_json(HTTPStatus.OK, manager.blender_info)
                 return
 
+            if path == "/api/jobs":
+                qs = urllib.parse.parse_qs(parsed.query)
+                raw_limit = (qs.get("limit") or ["20"])[0]
+                try:
+                    lim = max(1, min(int(raw_limit), 50))
+                except ValueError:
+                    lim = 20
+                self._send_json(
+                    HTTPStatus.OK,
+                    manager.get_job_status(
+                        job_id=(qs.get("job_id") or [""])[0] or None,
+                        kind=(qs.get("kind") or [""])[0] or None,
+                        status=(qs.get("status") or [""])[0] or None,
+                        limit=lim,
+                    ),
+                )
+                return
+
+            if path == "/api/mcp/activity":
+                qs = urllib.parse.parse_qs(parsed.query)
+                raw_limit = (qs.get("limit") or ["30"])[0]
+                try:
+                    lim = max(1, min(int(raw_limit), 100))
+                except ValueError:
+                    lim = 30
+                self._send_json(
+                    HTTPStatus.OK,
+                    manager.list_mcp_activity(
+                        limit=lim,
+                        tool_name=(qs.get("tool_name") or [""])[0] or None,
+                        status=(qs.get("status") or [""])[0] or None,
+                    ),
+                )
+                return
+
             if path == "/api/events":
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -269,6 +304,14 @@ def make_handler(
                 if path.startswith("/api/jobs/") and path.endswith("/cancel"):
                     job_id = path[len("/api/jobs/") : -len("/cancel")]
                     self._send_json(HTTPStatus.OK, {"cancelled": manager.cancel_job(job_id)})
+                    return
+
+                if path == "/api/mcp/hold":
+                    self._send_json(HTTPStatus.OK, manager.set_mcp_dispatch_hold(bool(body.get("hold", False))))
+                    return
+
+                if path == "/api/circuit-breaker/reset":
+                    self._send_json(HTTPStatus.OK, manager.reset_circuit_breaker())
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})

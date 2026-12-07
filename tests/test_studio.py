@@ -38,6 +38,7 @@ EXPECTED_MCP_TOOLS = frozenset(
         "studio_update_ticket",
         "studio_pull_dispatch",
         "studio_search_glossary",
+        "studio_list_mcp_activity",
     }
 )
 
@@ -1514,6 +1515,43 @@ class StudioServerTests(unittest.TestCase):
         )
         self.assertGreaterEqual(mcp_res["matched"], 1)
         self.assertEqual(mcp_res["items"][0]["term_en"], "40-deg Open A-Pose")
+
+    def test_mcp_activity_monitor_dispatch_hold_and_breaker(self) -> None:
+        # Calling a read-only tool records MCP activity with duration
+        self._mcp_call("studio_search_glossary", {"query": "Sheen", "limit": 2}, req_id=201)
+        code, act = _req(f"{self.base_url}/api/mcp/activity?limit=10")
+        self.assertEqual(code, 200)
+        self.assertFalse(act["mcp_dispatch_hold"])
+        self.assertGreaterEqual(act["total"], 1)
+        self.assertEqual(act["items"][0]["tool_name"], "studio_search_glossary")
+        self.assertEqual(act["items"][0]["status"], "ok")
+
+        # Enable MCP Dispatch Hold -> write tools blocked (-32001), read-only tools still allowed
+        code, hold_on = _req(f"{self.base_url}/api/mcp/hold", method="POST", body={"hold": True})
+        self.assertEqual(code, 200)
+        self.assertTrue(hold_on["mcp_dispatch_hold"])
+
+        blocked_err = self._mcp_call_error(
+            "studio_create_ticket",
+            {"stage_id": "s1", "note": "Should be blocked during hold"},
+            req_id=202,
+        )
+        self.assertEqual(blocked_err["code"], -32001)
+
+        # Read-only MCP tool still works during hold and shows the blocked call
+        mcp_act = self._mcp_call("studio_list_mcp_activity", {"status": "blocked", "limit": 5}, req_id=203)
+        self.assertTrue(mcp_act["mcp_dispatch_hold"])
+        self.assertGreaterEqual(mcp_act["total"], 1)
+        self.assertEqual(mcp_act["items"][0]["tool_name"], "studio_create_ticket")
+
+        # Disable hold and verify breaker reset route works cleanly
+        code, hold_off = _req(f"{self.base_url}/api/mcp/hold", method="POST", body={"hold": False})
+        self.assertEqual(code, 200)
+        self.assertFalse(hold_off["mcp_dispatch_hold"])
+        code, cb = _req(f"{self.base_url}/api/circuit-breaker/reset", method="POST", body={})
+        self.assertEqual(code, 200)
+        self.assertFalse(cb["tripped"])
+        self.assertEqual(cb["consecutive_failures"], 0)
 
 
 if __name__ == "__main__":

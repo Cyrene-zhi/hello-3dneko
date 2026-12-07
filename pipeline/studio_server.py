@@ -30,6 +30,7 @@ from typing import Any
 
 from pipeline.asset_triage import triage_asset
 from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT, now_iso, require_blender
+from pipeline.guards import CircuitBreaker, redact_secrets
 from pipeline.studio_agents import (
     _builtin_agents,
     _dedupe_models as _dedupe_models,
@@ -67,6 +68,45 @@ from pipeline.studio_mcp_tools import (
 )
 
 SNAPSHOT_JOB_LOG_TAIL_LIMIT = 5
+_MCP_READ_ONLY_TOOLS = frozenset(
+    {
+        "studio_get_state",
+        "studio_list_tickets",
+        "studio_get_job_status",
+        "studio_search_glossary",
+        "studio_list_mcp_activity",
+    }
+)
+
+
+def _infer_job_category(kind: str) -> str:
+    if kind in ("blender_preview", "triage", "retopo"):
+        return "blender_geom"
+    if kind in ("turnaround_2d", "turnaround_slice"):
+        return "turnaround_2d"
+    if kind in ("ai_3d_generate", "ai_3d_api", "rodin_3d"):
+        return "ai_3d_api"
+    return "agent_dispatch"
+
+
+def _infer_job_provider(job: dict[str, Any]) -> str:
+    if job.get("provider"):
+        return str(job["provider"])
+    kind = str(job.get("kind") or "")
+    if kind in ("blender_preview", "triage", "retopo"):
+        return "blender"
+    if job.get("agent_id"):
+        return str(job["agent_id"])
+    return kind or "studio"
+
+
+def _summarize_compact(value: Any, limit: int = 180) -> str:
+    try:
+        raw = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    except Exception:
+        raw = str(value)
+    cleaned = redact_secrets(raw)
+    return cleaned if len(cleaned) <= limit else cleaned[: limit - 3] + "..."
 
 
 def _split_cli(raw_cmd: str) -> list[str]:
@@ -126,6 +166,8 @@ class StudioStateManager(StudioJobs):
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
         (self.workspace_dir / "renders").mkdir(parents=True, exist_ok=True)
         self.state_file = self.workspace_dir / "studio_state.json"
+        self.jobs_file = self.workspace_dir / "studio_jobs.json"
+        self.breaker = CircuitBreaker(self.workspace_dir / ".circuit_breaker.json")
         self.blender_exe = blender_exe
 
         self._lock = threading.RLock()
@@ -140,13 +182,16 @@ class StudioStateManager(StudioJobs):
         self.active_efforts: dict[str, str] = {}
         self.lang: str = "zh"
         self.onboarding_completed: bool = False
+        self.mcp_dispatch_hold: bool = False
         self.logs: list[dict[str, Any]] = []
+        self.mcp_activity: list[dict[str, Any]] = []
         self.mcp_queue: list[dict[str, Any]] = []
         self.jobs: dict[str, dict[str, Any]] = {}
         self.last_handshake: dict[str, Any] | None = None
         self.blender_info: dict[str, Any] = self._initial_blender_status()
 
         self._load_persisted()
+        self._load_persisted_jobs()
         self.add_log("BOOT", "Hello 3DNeko Studio 后端已启动（零第三方 Web 依赖 · MIT/GPL 跨进程隔离）")
 
     def _initial_blender_status(self) -> dict[str, Any]:
@@ -187,6 +232,8 @@ class StudioStateManager(StudioJobs):
                 self.lang = raw["lang"]
             if isinstance(raw.get("onboarding_completed"), bool):
                 self.onboarding_completed = raw["onboarding_completed"]
+            if isinstance(raw.get("mcp_dispatch_hold"), bool):
+                self.mcp_dispatch_hold = raw["mcp_dispatch_hold"]
             if isinstance(raw.get("custom_agents"), list):
                 self.custom_agents = raw["custom_agents"]
             if isinstance(raw.get("stages"), dict):
@@ -238,12 +285,99 @@ class StudioStateManager(StudioJobs):
             "active_efforts": self.active_efforts,
             "lang": self.lang,
             "onboarding_completed": self.onboarding_completed,
+            "mcp_dispatch_hold": self.mcp_dispatch_hold,
             "custom_agents": self.custom_agents,
             "stages": self.stages,
         }
         tmp = self.state_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(self.state_file)
+
+    def _load_persisted_jobs(self) -> None:
+        if not self.jobs_file.is_file():
+            return
+        try:
+            raw = json.loads(self.jobs_file.read_text(encoding="utf-8"))
+            if not isinstance(raw, list):
+                return
+            for item in raw[-40:]:
+                if not isinstance(item, dict) or not item.get("id"):
+                    continue
+                job = copy.deepcopy(item)
+                # Jobs left "running" from a previous process without an active thread become recoverable/interrupted.
+                if job.get("status") == "running":
+                    if job.get("external_id"):
+                        job["status"] = "interrupted_recoverable"
+                    else:
+                        job["status"] = "interrupted"
+                self.jobs[str(job["id"])] = job
+        except Exception:
+            pass
+
+    def _save_persisted_jobs(self) -> None:
+        try:
+            items = [self._sanitize_job(j, compact_log_limit=20) for j in list(self.jobs.values())[-40:]]
+            tmp = self.jobs_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(self.jobs_file)
+        except OSError:
+            pass
+
+    def get_circuit_breaker_status(self) -> dict[str, Any]:
+        state = self.breaker._load()
+        failures = int(state.get("consecutive_failures", 0))
+        now = time.time()
+        cutoff = now - self.breaker.window_seconds
+        recent = [float(t) for t in state.get("call_timestamps", []) if float(t) >= cutoff]
+        return {
+            "consecutive_failures": failures,
+            "max_consecutive_failures": self.breaker.max_consecutive_failures,
+            "recent_calls": len(recent),
+            "max_calls_in_window": self.breaker.max_calls_in_window,
+            "window_seconds": self.breaker.window_seconds,
+            "tripped": failures >= self.breaker.max_consecutive_failures or len(recent) >= self.breaker.max_calls_in_window,
+        }
+
+    def reset_circuit_breaker(self) -> dict[str, Any]:
+        self.breaker._save({"consecutive_failures": 0, "call_timestamps": []})
+        status = self.get_circuit_breaker_status()
+        self.add_log("GUARD", "人工已复位付费接口熔断器")
+        self.broadcast("state", self.snapshot_state())
+        return status
+
+    def set_mcp_dispatch_hold(self, hold: bool) -> dict[str, Any]:
+        with self._lock:
+            self.mcp_dispatch_hold = bool(hold)
+            self._save_persisted()
+        self.add_log("MCP-HOLD", "已开启 MCP 派发暂停（外部写操作拦截）" if self.mcp_dispatch_hold else "已恢复 MCP 正常派发")
+        snap = self.snapshot_state()
+        self.broadcast("state", snap)
+        return {"mcp_dispatch_hold": self.mcp_dispatch_hold, "state": snap}
+
+    def list_mcp_activity(
+        self,
+        *,
+        limit: int = 30,
+        tool_name: str | None = None,
+        status: str | None = None,
+    ) -> dict[str, Any]:
+        cap = max(1, min(int(limit), 100))
+        t_filter = str(tool_name or "").strip()
+        s_filter = str(status or "").strip()
+        with self._lock:
+            items = list(self.mcp_activity)
+            hold = self.mcp_dispatch_hold
+            running_jobs = sum(1 for j in self.jobs.values() if j.get("status") == "running")
+        if t_filter:
+            items = [x for x in items if x.get("tool_name") == t_filter]
+        if s_filter:
+            items = [x for x in items if x.get("status") == s_filter]
+        return {
+            "mcp_dispatch_hold": hold,
+            "running_jobs": running_jobs,
+            "total": len(items),
+            "items": copy.deepcopy(items[:cap]),
+        }
 
     def list_agents(self) -> list[dict[str, Any]]:
         builtins = _builtin_agents()
@@ -299,6 +433,15 @@ class StudioStateManager(StudioJobs):
         cleaned = {k: copy.deepcopy(v) for k, v in job.items() if k != "proc"}
         if compact_log_limit is not None and isinstance(cleaned.get("log_tail"), list):
             cleaned["log_tail"] = cleaned["log_tail"][-compact_log_limit:]
+        kind = str(cleaned.get("kind") or "job")
+        cleaned.setdefault("category", _infer_job_category(kind))
+        cleaned.setdefault("provider", _infer_job_provider(cleaned))
+        cleaned.setdefault("source", "ui")
+        cleaned.setdefault("external_id", "")
+        if "progress" not in cleaned or not isinstance(cleaned.get("progress"), dict):
+            st = str(cleaned.get("status") or "queued")
+            pct = 100 if st in ("completed", "delivered") else (0 if st in ("queued", "failed", "cancelled") else 35)
+            cleaned["progress"] = {"phase": st, "percent": pct, "detail": ""}
         return cleaned
 
     def snapshot_state(self) -> dict[str, Any]:
@@ -319,10 +462,13 @@ class StudioStateManager(StudioJobs):
                 "stages": copy.deepcopy(self.stages),
                 "logs": copy.deepcopy(self.logs[:60]),
                 "mcp_queue_len": len(self.mcp_queue),
+                "mcp_dispatch_hold": self.mcp_dispatch_hold,
+                "mcp_activity": copy.deepcopy(self.mcp_activity[:30]),
+                "circuit_breaker": self.get_circuit_breaker_status(),
                 "last_handshake": copy.deepcopy(self.last_handshake),
                 "active_jobs": [
                     self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
-                    for job in list(self.jobs.values())[-8:]
+                    for job in list(self.jobs.values())[-16:]
                 ],
             }
 
@@ -1062,7 +1208,82 @@ class StudioStateManager(StudioJobs):
 
     # --- Built-in MCP JSON-RPC 2.0 Handler ---
     def handle_mcp_rpc(self, body: Any) -> dict[str, Any] | None:
-        return _dispatch_mcp_rpc(self, body)
+        is_tool_call = isinstance(body, dict) and str(body.get("method") or "").strip() == "tools/call"
+        params = body.get("params") if is_tool_call and isinstance(body.get("params"), dict) else {}
+        tool_name = str(params.get("name") or "").strip() if is_tool_call else ""
+        tool_args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+
+        if is_tool_call and tool_name and self.mcp_dispatch_hold and tool_name not in _MCP_READ_ONLY_TOOLS:
+            entry = {
+                "call_id": f"MCP-{uuid.uuid4().hex[:6].upper()}",
+                "ts": time.strftime("%H:%M:%S"),
+                "tool_name": tool_name,
+                "stage_id": str(tool_args.get("stage_id") or self.active_stage),
+                "status": "blocked",
+                "duration_ms": 0,
+                "linked_job_id": "",
+                "args_summary": _summarize_compact(tool_args, 140),
+                "result_summary": "Blocked by Studio Dispatch Hold",
+            }
+            with self._lock:
+                self.mcp_activity.insert(0, entry)
+                self.mcp_activity = self.mcp_activity[:100]
+            self.broadcast("mcp_activity", entry)
+            return {
+                "jsonrpc": "2.0",
+                "id": body.get("id"),
+                "error": {
+                    "code": -32001,
+                    "message": "MCP write/execution is paused by Studio Dispatch Hold.",
+                },
+            }
+
+        t0 = time.perf_counter()
+        resp = _dispatch_mcp_rpc(self, body)
+        elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
+
+        if is_tool_call and tool_name:
+            ok = isinstance(resp, dict) and "error" not in resp
+            linked_job_id = ""
+            result_summary = ""
+            if ok:
+                try:
+                    content = resp["result"]["content"][0]["text"]
+                    parsed = json.loads(content)
+                    if isinstance(parsed, dict):
+                        if isinstance(parsed.get("job"), dict) and parsed["job"].get("id"):
+                            linked_job_id = str(parsed["job"]["id"])
+                        elif parsed.get("id") and str(parsed.get("id")).startswith(("JOB-", "RET-", "TRI-", "PRV-", "GEN-", "TRN-")):
+                            linked_job_id = str(parsed["id"])
+                        elif parsed.get("job_id"):
+                            linked_job_id = str(parsed["job_id"])
+                    result_summary = _summarize_compact(parsed, 150)
+                except Exception:
+                    result_summary = "ok"
+            elif isinstance(resp, dict) and isinstance(resp.get("error"), dict):
+                result_summary = _summarize_compact(resp["error"].get("message", "error"), 150)
+
+            if linked_job_id:
+                with self._lock:
+                    if linked_job_id in self.jobs:
+                        self.jobs[linked_job_id]["source"] = "mcp"
+
+            entry = {
+                "call_id": f"MCP-{uuid.uuid4().hex[:6].upper()}",
+                "ts": time.strftime("%H:%M:%S"),
+                "tool_name": tool_name,
+                "stage_id": str(tool_args.get("stage_id") or self.active_stage),
+                "status": "ok" if ok else "error",
+                "duration_ms": elapsed_ms,
+                "linked_job_id": linked_job_id,
+                "args_summary": _summarize_compact(tool_args, 140),
+                "result_summary": result_summary,
+            }
+            with self._lock:
+                self.mcp_activity.insert(0, entry)
+                self.mcp_activity = self.mcp_activity[:100]
+            self.broadcast("mcp_activity", entry)
+        return resp
 
 
 def make_handler(manager: StudioStateManager):

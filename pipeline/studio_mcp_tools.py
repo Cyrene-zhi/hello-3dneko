@@ -820,6 +820,35 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "studio_list_mcp_activity",
+        "description": (
+            "Inspect recent MCP tool calls, linked job IDs, durations, and whether "
+            "the Studio operator has enabled MCP Dispatch Hold."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tool_name": {
+                    "type": "string",
+                    "description": "Optional tool name filter.",
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["ok", "error", "blocked"],
+                    "description": "Optional activity status filter.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20,
+                    "description": "Maximum number of recent MCP activity entries to return (1..100).",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {
@@ -1028,6 +1057,14 @@ def _tool_search_glossary(manager: Any, args: dict[str, Any]) -> Any:
     )
 
 
+def _tool_list_mcp_activity(manager: Any, args: dict[str, Any]) -> Any:
+    tool_name = _opt_str(args, "tool_name") or None
+    status = _opt_str(args, "status") or None
+    limit = _opt_int(args, "limit", default=20, minimum=1, maximum=100)
+    assert limit is not None
+    return manager.list_mcp_activity(limit=limit, tool_name=tool_name, status=status)
+
+
 TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_get_state": _tool_get_state,
     "studio_list_tickets": _tool_list_tickets,
@@ -1043,6 +1080,7 @@ TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_update_ticket": _tool_update_ticket,
     "studio_pull_dispatch": _tool_pull_dispatch,
     "studio_search_glossary": _tool_search_glossary,
+    "studio_list_mcp_activity": _tool_list_mcp_activity,
 }
 
 

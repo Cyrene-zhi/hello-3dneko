@@ -622,6 +622,7 @@
 
         <div class="row" style="flex-wrap:wrap">
           <button id="btn-open-glossary" type="button" class="btn" title="125+ 图形学与 3D 术语库（快捷键 K）">术语库 (K)</button>
+          <button id="btn-open-monitor" type="button" class="btn" title="AI API 与 MCP 实时任务监控">任务监控</button>
           <button id="btn-open-setup" type="button" class="btn" title="打开首次部署检测页">部署向导</button>
           <button id="btn-lang" type="button" class="btn mono">中 / EN</button>
           <button id="btn-theme" type="button" class="btn">深 / 浅</button>
@@ -937,12 +938,31 @@
           </div>
         </div>
 
-        <div id="rpanel-stream" class="hidden panel-sec stack" style="flex:1">
-          <div class="between">
-            <h3 id="t-stream-title" class="sec-title">无头 Blender &amp; Agent 实时通信流（SSE）</h3>
+        <div id="rpanel-stream" class="hidden panel-sec stack" style="flex:1;gap:8px">
+          <div class="between" style="flex-wrap:wrap;gap:6px">
+            <h3 id="t-stream-title" class="sec-title">任务进度与 MCP 实时监控</h3>
             <span id="running-job-pill" class="badge hidden">运行中</span>
           </div>
-          <div id="stream-list" class="stack mono" style="gap:6px;max-height:540px;overflow-y:auto"></div>
+          <div class="between" style="flex-wrap:wrap;gap:6px">
+            <button id="btn-mcp-hold" type="button" class="btn" style="padding:3px 8px;font-size:11px">MCP 派发：运行中</button>
+            <div class="row" style="gap:4px">
+              <span id="cb-status-pill" class="badge badge-ok mono" style="font-size:10px">付费护栏正常</span>
+              <button id="btn-cb-reset" type="button" class="btn hidden" style="padding:2px 6px;font-size:10px">复位</button>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--fg-secondary);margin-bottom:4px">进行中 / 最近任务</div>
+            <div id="monitor-jobs-list" class="stack" style="gap:6px;max-height:220px;overflow-y:auto"></div>
+          </div>
+          <div class="between" style="gap:4px">
+            <div class="row" style="gap:4px">
+              <button type="button" data-mflt="all" class="btn btn-active" style="padding:2px 7px;font-size:11px">全部</button>
+              <button type="button" data-mflt="mcp" class="btn" style="padding:2px 7px;font-size:11px">MCP 活动</button>
+              <button type="button" data-mflt="logs" class="btn" style="padding:2px 7px;font-size:11px">系统日志</button>
+            </div>
+          </div>
+          <div id="monitor-mcp-list" class="stack mono" style="gap:5px;max-height:170px;overflow-y:auto"></div>
+          <div id="stream-list" class="stack mono" style="gap:6px;max-height:220px;overflow-y:auto"></div>
         </div>
 
         <div id="rpanel-glossary" class="hidden panel-sec stack" style="flex:1;gap:8px">
@@ -2162,6 +2182,12 @@
         ui.serverState.logs = ui.serverState.logs.slice(0, 80);
         renderAll();
       });
+      es.addEventListener('mcp_activity', (ev) => {
+        try { window.StudioApp?._emitSSE?.('mcp_activity', JSON.parse(ev.data)); } catch {}
+      });
+      es.addEventListener('job', (ev) => {
+        try { window.StudioApp?._emitSSE?.('job', JSON.parse(ev.data)); } catch {}
+      });
       es.onerror = () => { $('top-sse-badge').textContent = t('sseReconn'); $('top-sse-badge').className = 'badge badge-warn'; };
     }
 
@@ -2217,5 +2243,6 @@
     })();
   </script>
   <script src="/static/glossary.js"></script>
+  <script src="/static/monitor.js"></script>
 </body>
 </html>
