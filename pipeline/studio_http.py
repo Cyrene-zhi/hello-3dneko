@@ -52,7 +52,13 @@ def render_ui_html(index_path: Path) -> bytes:
             raise FileNotFoundError(f"UI partial not found: {rel}")
         return target.read_text(encoding="utf-8")
 
-    return _INCLUDE_RE.sub(_replace, raw).encode("utf-8")
+    rendered = raw
+    for _ in range(4):
+        next_rendered = _INCLUDE_RE.sub(_replace, rendered)
+        if next_rendered == rendered:
+            break
+        rendered = next_rendered
+    return rendered.encode("utf-8")
 
 
 def make_handler(

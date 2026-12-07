@@ -1,0 +1,143 @@
+<!-- CENTER STAGE & VIEWPORTS -->
+<section class="col-center">
+  <div class="stage-bar">
+    <div class="row" style="flex-wrap:wrap" role="tablist">
+      <button type="button" data-mode="nodegraph" class="btn mode-btn">
+        <span class="frame-tag" style="padding:0 4px">FLOW</span>
+        <span id="t-mode-graph">节点画布</span>
+      </button>
+      <button type="button" data-mode="turnaround2d" class="btn mode-btn">
+        <span id="t-mode-2d">2D 三视图工坊</span>
+      </button>
+      <button type="button" data-mode="blender_live" class="btn mode-btn">
+        <svg class="ic ic-sm ic-layers" viewBox="0 0 24 24">
+          <polygon class="lt" points="12 2 2 7 12 12 22 7 12 2"/>
+          <polyline points="2 12 12 17 22 12"/>
+          <polyline class="lb2" points="2 17 12 22 22 17"/>
+        </svg>
+        <span id="t-mode-live">无头 Blender 实拍</span>
+      </button>
+      <button type="button" data-mode="viewport3d" class="btn mode-btn">
+        <svg class="ic ic-sm ic-cube" viewBox="0 0 24 24">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+          <polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/>
+        </svg>
+        <span id="t-mode-3d">3D 交互视口</span>
+      </button>
+    </div>
+
+    <div class="row" style="flex-wrap:wrap">
+      <button id="btn-pin-mode" type="button" class="btn">
+        <svg class="ic ic-sm ic-pin" viewBox="0 0 24 24">
+          <path class="pb" d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+          <circle class="pd" cx="12" cy="10" r="2.5"/>
+        </svg>
+        <span id="pin-mode-label">圈注打点（P）</span>
+      </button>
+      <button id="btn-pins-vis" type="button" class="btn">隐藏图钉</button>
+    </div>
+  </div>
+
+  <!-- Mode 1: Node Graph -->
+  <!-- @include views/node_graph.html -->
+
+  <!-- Mode 2: 2D Turnaround Studio -->
+  <div id="panel-turnaround2d" class="hidden stack" style="flex:1;gap:0">
+    <div class="sub-bar" style="flex-wrap:wrap;gap:6px">
+      <div id="ta-checks-bar" class="row" style="flex-wrap:wrap;gap:5px"></div>
+      <button id="btn-ta-send-3d" type="button" class="btn btn-primary hidden" style="padding:4px 10px;font-size:12px">送入 AI 3D 建模 →</button>
+    </div>
+    <div class="viewport-box" id="ta-stage-box" style="flex-direction:column;gap:10px;padding:12px">
+      <div id="ta-empty" style="text-align:center;max-width:440px;padding:24px" class="stack">
+        <div id="t-ta-empty-title" style="font-size:15px;font-weight:600">2D 三视图制造与体检舞台</div>
+        <p id="t-ta-empty-desc" style="font-size:13px;color:var(--fg-secondary);margin:0">
+          在左侧直接上传已有三视图 PNG，或写一句角色/道具简报交由 Agent / 图像接口生成；系统会自动切出 3 张 1024px 白底图并检测对齐精度，支持直接打图钉修改。
+        </p>
+      </div>
+      <div id="ta-gallery" class="hidden stack" style="width:100%;height:100%;align-items:center;justify-content:center;gap:10px">
+        <img id="ta-main-img" alt="2D Turnaround View" style="max-width:100%;max-height:430px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--border)" draggable="false" />
+        <div id="ta-slices-strip" class="row" style="flex-wrap:wrap;justify-content:center;gap:6px"></div>
+      </div>
+      <div id="ta-pins-layer" class="pins-layer"></div>
+    </div>
+  </div>
+
+  <!-- Mode 3: Headless Blender Live Renders -->
+  <div id="panel-blender-live" class="stack" style="flex:1;gap:0">
+    <div class="sub-bar">
+      <div class="row" id="live-angle-tabs">
+        <button type="button" data-ang="front" class="btn ang-btn btn-active" id="t-ang-front">正面</button>
+        <button type="button" data-ang="three_quarter" class="btn ang-btn" id="t-ang-34">3/4 斜侧</button>
+        <button type="button" data-ang="back" class="btn ang-btn" id="t-ang-back">背面</button>
+      </div>
+      <div id="live-render-meta" class="mono sec-text" style="font-size:12px"></div>
+    </div>
+
+    <div class="viewport-box" id="live-stage-box">
+      <div id="live-empty" style="text-align:center;max-width:440px;padding:24px" class="stack">
+        <div id="t-empty-title" style="font-size:15px;font-weight:600">无头 Blender 渲染舞台已就绪</div>
+        <p id="t-empty-desc" style="font-size:13px;color:var(--fg-secondary);margin:0">
+          点击下方按钮将真正跨进程拉起本机无头 Blender（Cycles），渲染三视图并回传拓扑统计，之后可直接在实拍图上打图钉发给 Agent。
+        </p>
+        <div>
+          <button id="btn-quick-render" type="button" class="btn btn-primary">
+            <svg class="ic ic-sm ic-play" viewBox="0 0 24 24"><polygon class="pt" points="6 4 20 12 6 20 6 4"/></svg>
+            <span id="t-quick-render">立即用无头 Blender 渲染演示网格</span>
+          </button>
+        </div>
+      </div>
+      <img id="live-img" alt="Headless Blender Render" class="hidden" style="max-width:100%;max-height:540px;object-fit:contain;display:block" draggable="false" />
+      <div id="live-pins-layer" class="pins-layer"></div>
+    </div>
+  </div>
+
+  <!-- Mode 4: Interactive 3D Viewport -->
+  <div id="panel-viewport3d" class="hidden stack" style="flex:1;gap:0">
+    <div class="sub-bar">
+      <div class="row" id="pose-pills"></div>
+      <div class="row" id="shader-pills"></div>
+    </div>
+    <div class="viewport-box" id="v3d-box">
+      <canvas id="v3d-canvas" style="width:100%;height:100%;display:block"></canvas>
+      <div id="v3d-pins-layer" class="pins-layer"></div>
+      <div class="viewport-hud mono">
+        <div style="font-weight:600">Interactive 3D Preview</div>
+        <div id="hud-cam">Orbit: 205° / 10° · Zoom: 1.00×</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Visual Pin Ticket Composer -->
+  <div style="position:relative">
+    <div id="pin-composer" class="pin-sheet hidden">
+      <div class="between" style="margin-bottom:8px">
+        <span id="t-pin-new" style="font-size:13px;font-weight:600">新建视觉圈注工单（实时同步 MCP）</span>
+        <span id="pin-coord-text" class="mono sec-text" style="font-size:12px"></span>
+      </div>
+      <div style="display:grid;grid-template-columns:150px 1fr;gap:8px;margin-bottom:10px">
+        <select id="pin-part" class="select">
+          <option value="Primary_Mesh">Primary_Mesh</option>
+          <option value="Secondary_Part">Secondary_Part</option>
+          <option value="Detail_Piece">Detail_Piece</option>
+          <option value="UV_Material">UV_Material</option>
+          <option value="Rig_Physics">Rig_Physics</option>
+        </select>
+        <input id="pin-note" class="input" placeholder="Describe the visual issue for your Agent..." />
+      </div>
+      <div class="row" style="flex-wrap:wrap;gap:5px;margin-bottom:8px">
+        <span id="t-pin-chips-lbl" style="font-size:11px;color:var(--fg-secondary)">术语速插:</span>
+        <button type="button" data-pin-chip="Sheen" class="btn" style="padding:1px 6px;font-size:11px">Sheen</button>
+        <button type="button" data-pin-chip="Roughness / Metalness" class="btn" style="padding:1px 6px;font-size:11px">Roughness</button>
+        <button type="button" data-pin-chip="Normal Mapping" class="btn" style="padding:1px 6px;font-size:11px">Normal</button>
+        <button type="button" data-pin-chip="Beveled Edges" class="btn" style="padding:1px 6px;font-size:11px">Bevel</button>
+        <button type="button" data-pin-chip="Non-Manifold Geometry" class="btn" style="padding:1px 6px;font-size:11px">Non-Manifold</button>
+        <button type="button" data-pin-chip="Silhouette Detail" class="btn" style="padding:1px 6px;font-size:11px">Silhouette</button>
+        <button type="button" id="btn-pin-glossary" class="btn" style="padding:1px 6px;font-size:11px">更多术语...</button>
+      </div>
+      <div class="row" style="justify-content:flex-end">
+        <button id="btn-pin-cancel" type="button" class="btn">取消</button>
+        <button id="btn-pin-save" type="button" class="btn btn-primary">保存工单</button>
+      </div>
+    </div>
+  </div>
+</section>
