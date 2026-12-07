@@ -6,6 +6,7 @@
   <title>Hello 3DNeko Studio v0.2.0 · BY GuanXuanCS</title>
   <link rel="stylesheet" href="/static/css/base.css" />
   <link rel="stylesheet" href="/static/css/splash.css" />
+  <link rel="stylesheet" href="/static/css/model_picker.css" />
   <link rel="stylesheet" href="/static/node_studio.css" />
   <style>
     /* =================================================================
@@ -169,50 +170,6 @@
     .metric-val { font-size: 15px; font-weight: 600; margin-top: 2px; }
     .metric-ref { font-size: 12px; color: var(--fg-muted); }
 
-    /* PRISM MODEL PICKER & EFFORT SLIDER (to be extracted to model_picker.css) */
-    .prism-panel {
-      --prism-rgb: 91, 105, 245;
-      border-radius: 10px; border: 1px solid var(--border); background: var(--card);
-      padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;
-    }
-    .prism-top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .model-strip-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-    .model-strip { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; padding: 2px 1px 4px; scrollbar-width: thin; }
-    .model-chip {
-      flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
-      padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--code-bg);
-      color: var(--fg); cursor: pointer; font-family: var(--font-mono); font-size: 12px; font-weight: 500;
-      white-space: nowrap; transition: border-color 0.14s, background-color 0.14s, box-shadow 0.14s;
-    }
-    .model-chip:hover { border-color: rgba(var(--tile-rgb, 91, 105, 245), 0.75); background: var(--hover); }
-    .model-chip.is-selected {
-      border-color: rgba(var(--tile-rgb, 91, 105, 245), 0.95);
-      background: rgba(var(--tile-rgb, 91, 105, 245), 0.18);
-      color: var(--fg); font-weight: 700;
-      box-shadow: 0 0 0 1px rgba(var(--tile-rgb, 91, 105, 245), 0.35);
-    }
-    .model-chip-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; background: rgb(var(--tile-rgb, 91, 105, 245)); }
-    .prism-probed-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--success); flex-shrink: 0; }
-    .effort-inline { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
-    .effort-slider-col { display: flex; flex-direction: column; gap: 3px; min-width: 180px; }
-    .effort-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px; background: var(--border-strong); outline: none; cursor: pointer; }
-    .effort-slider::-webkit-slider-thumb {
-      -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 999px;
-      background: rgb(var(--prism-rgb)); border: 2px solid var(--bg);
-      box-shadow: 0 0 0 2px rgba(var(--prism-rgb), 0.35); cursor: pointer; transition: transform 0.12s ease;
-    }
-    .effort-slider::-webkit-slider-thumb:hover { transform: scale(1.15); }
-    .effort-slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: 999px; background: rgb(var(--prism-rgb)); border: 2px solid var(--bg); cursor: pointer; }
-    .effort-ticks { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--fg-muted); }
-    .effort-tick-btn { border: none; background: transparent; padding: 0 2px; cursor: pointer; color: var(--fg-muted); font-size: 11px; }
-    .effort-tick-btn:hover { color: var(--fg); }
-    .effort-tick-btn.is-active { color: var(--fg); font-weight: 700; }
-    .prism-custom-inline { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
-    .prism-custom-inline .input { width: 156px; padding: 4px 8px; font-size: 11px; }
-    @media (max-width: 720px) {
-      .model-strip-row { flex-wrap: wrap; }
-      .effort-inline { grid-template-columns: 1fr; gap: 6px; }
-    }
   </style>
 </head>
 <body>
