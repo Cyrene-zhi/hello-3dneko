@@ -25,3 +25,6 @@ py-modules = ["run_pipeline"]
 
 [tool.setuptools.packages.find]
 include = ["pipeline*", "gre*"]
+
+[tool.setuptools.package-data]
+pipeline = ["studio_ui.html", "studio_ui/*.js", "studio_ui/*.css"]
