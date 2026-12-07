@@ -8,58 +8,9 @@
   <link rel="stylesheet" href="/static/css/splash.css" />
   <link rel="stylesheet" href="/static/css/model_picker.css" />
   <link rel="stylesheet" href="/static/css/onboarding.css" />
+  <link rel="stylesheet" href="/static/css/topbar.css" />
   <link rel="stylesheet" href="/static/node_studio.css" />
   <style>
-    /* TOPBAR & DRAWER (to be extracted to topbar.css) */
-    .topbar {
-      position: sticky; top: 0; z-index: 30;
-      background: var(--sidebar); border-bottom: 1px solid var(--border);
-    }
-    .topbar-inner {
-      max-width: 1680px; margin: 0 auto; padding: 7px 14px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .brand-mark {
-      width: 32px; height: 32px; border-radius: 8px;
-      background: var(--primary); color: var(--primary-fg);
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    .brand-title { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
-    .brand-sub { font-size: 12px; color: var(--fg-secondary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-    .stepper { display: flex; align-items: center; gap: 4px; overflow-x: auto; max-width: 100%; }
-    .step-btn {
-      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
-      border-radius: 8px; border: 1px solid transparent; background: transparent;
-      color: var(--fg-secondary); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
-      transition: background-color 0.16s, color 0.16s;
-    }
-    .step-btn:hover { background: var(--hover); color: var(--fg); }
-    .step-btn.active { background: var(--primary); color: var(--primary-fg); }
-
-    .drawer {
-      position: absolute; left: 16px; right: 16px; top: calc(100% + 6px);
-      max-width: 920px; margin: 0 auto; z-index: 45;
-      border: 1px solid var(--border-strong); border-radius: 13px;
-      background: var(--sidebar);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.50);
-    }
-    [data-theme="light"] .drawer { box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14); }
-    .drawer-inner { padding: 8px 11px; display: flex; flex-direction: column; gap: 6px; }
-    .agent-grid { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding-bottom: 2px; }
-    .agent-card {
-      flex: 0 0 auto; text-align: left; padding: 5px 8px; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--card); color: var(--fg);
-      cursor: pointer; transition: background-color 0.18s var(--ease-smooth), border-color 0.18s var(--ease-smooth), transform 0.14s var(--ease-smooth);
-      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-    }
-    .agent-card:hover { background: var(--hover); border-color: var(--border-strong); }
-    .agent-card.selected { background: var(--selected-bg); border-color: var(--primary); }
-    .agent-card-name { font-size: 12px; font-weight: 600; color: var(--fg); }
-    .agent-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; background: var(--warning); }
-    .agent-dot.ok { background: var(--success); box-shadow: 0 0 6px rgba(52, 211, 153, 0.65); }
-
     /* VIEWPORT & PINS (to be extracted to viewport.css) */
     .stage-bar {
       padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--card);
@@ -126,102 +77,7 @@
 
   <!-- VIEW 2: MAIN STUDIO WORKBENCH -->
   <div id="studio-view" class="shell hidden">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand">
-          <div class="brand-mark">
-            <svg class="ic" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg>
-          </div>
-          <div>
-            <h1 class="brand-title">Hello 3DNeko Studio</h1>
-            <div class="brand-sub">
-              <span class="frame-tag frame-tag-accent">v0.2.0 · BY GuanXuanCS</span>
-              <span id="top-blender-badge" class="badge">-</span>
-              <span id="top-sse-badge" class="badge">-</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="box-group">
-          <nav class="stepper" id="stage-stepper" aria-label="Pipeline Stages"></nav>
-          <div class="row" style="gap:3px">
-            <button id="btn-preset-classic" type="button" class="btn btn-active" style="padding:3px 7px;font-size:11px" title="经典 S1-S3 通用槽位">3 步</button>
-            <button id="btn-preset-lifecycle" type="button" class="btn" style="padding:3px 7px;font-size:11px" title="2D三视图 -> AI 3D -> 拓扑 -> UV -> 终验">全流程 5 步</button>
-          </div>
-        </div>
-
-        <div class="box-group" style="flex-wrap:wrap">
-          <button id="btn-open-glossary" type="button" class="btn" title="125+ 图形学与 3D 术语库（快捷键 K）">术语库 (K)</button>
-          <button id="btn-open-monitor" type="button" class="btn" title="AI API 与 MCP 实时任务监控">任务监控</button>
-          <button id="btn-open-setup" type="button" class="btn" title="打开首次部署检测页">部署向导</button>
-          <button id="btn-lang" type="button" class="btn mono">中 / EN</button>
-          <button id="btn-theme" type="button" class="btn">深 / 浅</button>
-          <button id="btn-agent-dock" type="button" class="btn" aria-expanded="false">
-            <svg class="ic ic-link" style="color:var(--primary)" viewBox="0 0 24 24">
-              <path class="ll" d="M9 17H7A5 5 0 0 1 7 7h2"/>
-              <path class="lr" d="M15 7h2a5 5 0 1 1 0 10h-2"/>
-              <line class="lb" x1="8" x2="16" y1="12" y2="12"/>
-            </svg>
-            <span id="dock-active-name">MCP Agent Bridge</span>
-            <span id="dock-model-pill" class="badge mono" style="max-width:128px;overflow:hidden;text-overflow:ellipsis">default</span>
-            <span id="dock-effort-pill" class="badge mono">自动</span>
-            <span id="dock-active-state" class="badge badge-ok">就绪</span>
-            <svg class="ic ic-sm ic-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div id="agent-drawer" class="drawer hidden">
-        <div class="drawer-inner">
-          <div class="between" style="flex-wrap:wrap;gap:6px">
-            <div class="row" style="gap:6px;min-width:0">
-              <span class="frame-tag frame-tag-accent">BYOA</span>
-              <span id="dr-title" style="font-size:12px;font-weight:600">Agent 与模型切换</span>
-              <span id="dr-sub" class="hidden"></span>
-              <span id="handshake-pill" class="badge mono" style="font-size:11px">握手：待测</span>
-            </div>
-            <div class="row" style="flex-wrap:wrap;gap:5px">
-              <button id="btn-hello-agent" type="button" class="btn" style="padding:4px 8px;font-size:11px">
-                <svg class="ic ic-sm ic-send" viewBox="0 0 24 24"><g class="sp"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></g></svg>
-                <span id="btn-hello-text">发「你好」实测</span>
-              </button>
-              <button id="btn-test-mcp" type="button" class="btn" style="padding:4px 8px;font-size:11px">实测 /mcp</button>
-              <button id="btn-toggle-add-agent" type="button" class="btn btn-primary" style="padding:4px 8px;font-size:11px">+ 自定义</button>
-              <button id="btn-close-agent-drawer" type="button" class="btn" style="padding:4px 8px;font-size:11px" title="收起面板">✕</button>
-            </div>
-          </div>
-
-          <div id="agent-cards" class="agent-grid"></div>
-          <div id="dr-prism-mount"></div>
-
-          <div id="handshake-reply-bar" class="hidden" style="padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--code-bg);font-size:11px;display:flex;align-items:center;justify-content:space-between;gap:10px">
-            <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-              <span id="handshake-reply-who" style="font-weight:600;color:var(--fg)"></span>
-              <span id="handshake-reply-text" style="color:var(--fg-secondary);margin-left:6px"></span>
-            </div>
-            <span id="handshake-reply-ms" class="badge badge-ok mono" style="flex-shrink:0;font-size:10px"></span>
-          </div>
-
-          <div id="custom-agent-form" class="hidden" style="padding:10px;border:1px solid var(--primary);border-radius:10px;background:var(--card)">
-            <div id="ca-title" style="font-size:12px;font-weight:600;margin-bottom:8px">添加自定义 Agent 通道（持久化到本地工作区）</div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;margin-bottom:8px">
-              <input id="ca-name" class="input" placeholder="Agent Name" />
-              <select id="ca-kind" class="select">
-                <option value="cli">CLI Subprocess ({prompt} / stdin)</option>
-                <option value="mcp">MCP Queue</option>
-                <option value="manual">Zero-Lock Manual Pack</option>
-              </select>
-              <input id="ca-cmd" class="input mono" placeholder="Command (e.g. python agent.py --prompt {prompt})" />
-              <input id="ca-desc" class="input" placeholder="Short description (optional)" />
-            </div>
-            <div class="row" style="justify-content:flex-end">
-              <button id="btn-ca-cancel" type="button" class="btn">取消</button>
-              <button id="btn-ca-save" type="button" class="btn btn-primary">保存并切换</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </header>
+    <!-- @include views/topbar.html -->
 
     <main class="workspace">
       <!-- LEFT RAIL -->

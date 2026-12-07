@@ -1,0 +1,186 @@
+/* Hello 3DNeko Studio — Topbar, Stage Stepper & BYOA Agent Drawer Styles (matches views/topbar.html & js/modules/topbar.js) */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-inner {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 7px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-fg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.brand-sub {
+  font-size: 12px;
+  color: var(--fg-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.18s var(--ease-smooth),
+    color 0.18s var(--ease-smooth),
+    transform 0.16s var(--ease-smooth);
+}
+
+.step-btn:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.step-btn:active {
+  transform: scale(0.975);
+}
+
+.step-btn.active {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+/* Floating BYOA Agent & Model Drawer */
+.drawer {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: calc(100% + 6px);
+  max-width: 920px;
+  margin: 0 auto;
+  z-index: 45;
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  background: var(--sidebar);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.50);
+}
+
+.drawer:not(.hidden) {
+  animation: uiPopoverEnter 0.22s var(--ease-smooth) both;
+}
+
+[data-theme="light"] .drawer {
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
+}
+
+.drawer-inner {
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-grid {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+
+.agent-card {
+  flex: 0 0 auto;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--fg);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition:
+    background-color 0.18s var(--ease-smooth),
+    border-color 0.18s var(--ease-smooth),
+    transform 0.14s var(--ease-smooth);
+}
+
+.agent-card:hover {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+
+.agent-card:active {
+  transform: scale(0.975);
+}
+
+.agent-card.selected {
+  background: var(--selected-bg);
+  border-color: var(--primary);
+}
+
+.agent-card-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.agent-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--warning);
+}
+
+.agent-dot.ok {
+  background: var(--success);
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.65);
+}
