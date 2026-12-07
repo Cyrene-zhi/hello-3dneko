@@ -48,8 +48,9 @@
 ## Level 2 · Medium（Studio / MCP / Agent 工程与稳定性）
 
 ### [Task-05] MCP 工具集扩展（暴露 `triage`、`retopo` 进度查询与视觉打点回写） · [Issue #9](https://github.com/caishi490-pixel/hello-3dneko/issues/9)
+- **状态**：已完成（[PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)）。Studio MCP 从 5 个扩展到 13 个工具，支持异步任务、资产切换和视觉工单更新。
 - **领域**：MCP JSON-RPC 2.0 (`pipeline/studio_server.py`, `pipeline/studio_mcp.py`)
-- **背景**：Studio 当前内置 5 个 MCP 工具；希望进一步开放异步任务状态查询、模型资产切换与视觉工单状态闭环更新工具，让外部 Agent（Antigravity / Claude Code / Codex / Cursor）能全自动闭环验收。
+- **原目标**：扩展原有 5 个 MCP 工具，让外部 Agent 可驱动验收流程。
 - **涉及文件**：`pipeline/studio_server.py`、`pipeline/studio_mcp.py`、`tests/test_studio.py`
 - **验收标准**：
   - 遵循 JSON-RPC 2.0 规范，兼容 `POST /mcp` 与 `studio-mcp` Stdio 桥；
@@ -77,6 +78,7 @@
 ## Level 3 · Deep 3D（Blender 几何 / UV / 权重 / 算法攻坚）
 
 ### [Task-08] 多层叠穿服装（内裙 + 束腰 + 外袍）层间防穿模间隙求解器 · [Issue #12](https://github.com/caishi490-pixel/hello-3dneko/issues/12)
+- **前置已完成**：[PR #18](https://github.com/caishi490-pixel/hello-3dneko/pull/18) 新增 `blender_scripts/multi_layer_audit.py`，可审计多层接触与穿透；求解器与闭环接入仍待完成。
 - **领域**：Blender 几何与绑骨 (`blender_scripts/cloth_rig_toolkit.py`, `blender_scripts/cloth_rig_validator.py`)
 - **背景**：单件衣服与素体之间的静态穿透已有 `rest_clearance_refit` 闭环（见 PR #4），但多层叠穿时外层与内层在抬臂、跨步极限动作下仍容易互相穿透或袖口过度拉伸。
 - **涉及文件**：`blender_scripts/cloth_rig_toolkit.py`、`blender_scripts/cloth_rig_validator.py`、`pipeline/cloth_rig_agent_loop.py`、`tests/`

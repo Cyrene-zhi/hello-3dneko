@@ -181,6 +181,7 @@
 | **项目初始化、密钥熔断守护、逐件体检与 UV 审计** | `init` / `status` / `triage` / `inspect-uv` | **已开源 · 已实机验证**（含 `guards.py` 熔断锁、`asset_triage.py` 逐件体征与 `available_backends` 实时探测） |
 | **闭环重拓扑、多件配额分摊与防丢壳/间隙门禁** | `python run_pipeline.py retopo` | **已开源 · 已实机验证**（短路径沙盒 + 预焊接交换契约 + 小件保形兜底 + `gap_coverage_validator.py` 逐壳局部覆盖/分离间隙射线门禁；可选对接 MIT `AutoRemesher` 与 GPL 隔离 `PyMeshLab` Worker） |
 | **自主 UV 展开、共享图集烘焙与 GLB 零切线修补** | `uv-bake` / `pack-glb` | **已开源 · 已实机验证**（Smart/Hybrid/Conformal 切缝、多件共享图集按通道烘焙、四项拆分法线诊断 `normal_bake_diagnostics.py`、`OPTIX->CUDA->HIP->ONEAPI->CPU` 自动回退与 `pack-glb` 二进制零切线修复） |
+| **GLB 弹簧骨注入与检查** | `pack-spring-bone` | **已开源**（注入或只读检查 VRMC_springBone 1.0 链条与碰撞体；纯 Python，无需 Blender。用 `python run_pipeline.py pack-spring-bone --help` 查看参数） |
 | **多视角高清贴图安全反投（保留原低模）** | `python -B run_pipeline.py uv-hd-retex` | **已开源 · 已实机验证**（支持 `--region-profile` 配置化区域权重模板、新 UV 零重叠重展 + 固定机位柔光拍摄 + 遮挡安全反投 + 16px 扩边 4K 烘焙） |
 | **二次元 3D 头发工艺与发束四边面重构** | `hair-craft` / `hair-rebuild` | **已开源 · 已实机验证**（6 维头发质检、竖条 UV、三层 8 点弯月拱形发片重构、Smooth Cage 蛋壳法线转移与 1024×2048 双天使光环贴图） |
 | **确定性几何精修、特征保护去噪与批跑审核（`gre` P0–P5）** | `gre/cli.py` / `qa_cli.py` / `p3_cli.py` / `p4_cli.py` / `gre.pipeline` | **已开源 · 已实机验证**（P1/P2 平面精修与九项硬门禁回滚、P3 多平面关系联合求解偏差 `<= 0.005°` 且零漂移、P4 特征保护双边去噪、P5 批跑与人工审核流） |
@@ -258,7 +259,7 @@ Hello 3DNeko 开源版严格采用 **100% BYOK（Bring Your Own Key）** 模式�
 
 Hello 3DNeko is built through human + multi-Agent public-interest collaboration:
 
-- **Maintainer & Community Contributors**: `@caishi490-pixel`, `@sanda-tt` (PR #2, PR #3) — welcome to claim a task from [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)!
+- **Maintainer & Community Contributors**: `@caishi490-pixel`, `@sanda-tt` (PR #2, PR #3), [@Lynays](https://github.com/Lynays) ([PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)) — welcome to claim a task from [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)!
 - **AI Engineering Co-Authors**:
   - **Google Gemini / Antigravity** (`gemini-code-assist[bot]`) — architecture orchestration, Studio workbench, visual QA & Blender geometry scripting
   - **OpenAI Codex** (`chatgpt-codex-connector[bot]`) — parallel module engineering, UV/retopology & cloth-rigging iterations
