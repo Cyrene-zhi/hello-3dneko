@@ -12,180 +12,18 @@
   <link rel="stylesheet" href="/static/css/left_rail.css" />
   <link rel="stylesheet" href="/static/css/node_graph.css" />
   <link rel="stylesheet" href="/static/css/viewport.css" />
-  <style>
-    /* RIGHT RAIL TABS & METRICS (to be extracted to right_rail.css) */
-    .col-right > .tabs { border: 1px solid var(--border); border-radius: 10px; background: var(--card); padding: 4px; gap: 4px; }
-    .col-right > .tabs > .tab { border-radius: 7px; border: 1px solid transparent; }
-    .col-right > .tabs > .tab.active { border-color: var(--primary); background: var(--selected-bg); }
-    .col-right > .panel-sec:not(.hidden) { display: flex; flex-direction: column; min-height: 0; animation: uiPanelEnter 0.22s var(--ease-smooth) both; }
-    .tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; gap: 4px; }
-    .tab {
-      display: inline-flex; align-items: center; gap: 6px; padding: 10px 12px;
-      border: none; border-bottom: 2px solid transparent; background: transparent;
-      color: var(--fg-muted); font-size: 12px; font-weight: 500; cursor: pointer;
-    }
-    .tab:hover { color: var(--fg); }
-    .tab.active { color: var(--fg); border-bottom-color: var(--primary); }
-
-    .metrics-grid {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
-      background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
-    }
-    .metric-cell { background: var(--bg); padding: 9px 11px; }
-    .metric-label { font-size: 12px; color: var(--fg-secondary); }
-    .metric-val { font-size: 15px; font-weight: 600; margin-top: 2px; }
-    .metric-ref { font-size: 12px; color: var(--fg-muted); }
-
-  </style>
+  <link rel="stylesheet" href="/static/css/right_rail.css" />
 </head>
 <body>
   <!-- @include views/splash.html -->
-
   <!-- @include views/onboarding.html -->
 
-  <!-- VIEW 2: MAIN STUDIO WORKBENCH -->
   <div id="studio-view" class="shell hidden">
     <!-- @include views/topbar.html -->
-
     <main class="workspace">
       <!-- @include views/left_rail.html -->
-
       <!-- @include views/viewport.html -->
-
-      <!-- RIGHT RAIL -->
-      <aside class="col-right">
-        <div class="tabs" role="tablist">
-          <button type="button" data-rtab="dispatch" class="tab active" id="t-tab-dispatch">工单与派发</button>
-          <button type="button" data-rtab="gate" class="tab" id="t-tab-gate">审核门</button>
-          <button type="button" data-rtab="stream" class="tab"><span id="t-tab-stream">实时流</span> <span id="stream-count" class="mono muted-text"></span></button>
-          <button type="button" data-rtab="glossary" class="tab" id="t-tab-glossary">术语库</button>
-        </div>
-
-        <div id="rpanel-dispatch" class="panel-sec stack" style="flex:1;min-height:0">
-          <div class="frame-box">
-            <div class="sec-head" style="margin-bottom:0">
-              <div class="row" style="gap:6px"><span class="frame-tag">DATA</span><h3 id="t-metrics" class="sec-title">当前阶段遥测</h3></div>
-              <span id="stage-status-badge" class="badge"></span>
-            </div>
-            <div id="metrics-grid" class="metrics-grid"></div>
-          </div>
-
-          <div class="frame-box" style="flex:1;min-height:110px">
-            <div class="sec-head" style="margin-bottom:0">
-              <div class="row" style="gap:6px"><span class="frame-tag">PINS</span><h3 id="t-tickets" class="sec-title">视觉圈注工单</h3></div>
-              <span id="tickets-count" class="mono sec-text" style="font-size:12px">0</span>
-            </div>
-            <div id="tickets-list" class="stack" style="gap:8px;flex:1 1 0;min-height:96px;overflow-y:auto"></div>
-          </div>
-
-          <div class="frame-box" style="margin-top:auto">
-            <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">RUN</span><label for="dispatch-note" id="t-extra-lbl" class="sec-title">附加指令（随工单发给选定 Agent）</label></div>
-            <textarea id="dispatch-note" class="textarea" rows="2"></textarea>
-
-            <div class="between" style="font-size:12px;color:var(--fg-secondary)">
-              <span id="t-run-mode">执行模式</span>
-              <div class="row" style="gap:10px">
-                <label class="row" style="gap:4px;cursor:pointer"><input type="radio" name="dmode" value="dry_run" checked /> <span id="t-dry-run">通道校验</span></label>
-                <label class="row" style="gap:4px;cursor:pointer"><input type="radio" name="dmode" value="live" /> <span id="t-live-run">实机执行</span></label>
-              </div>
-            </div>
-
-            <button id="btn-dispatch" type="button" class="btn btn-primary btn-full">
-              <svg class="ic ic-sm ic-send" viewBox="0 0 24 24"><g class="sp"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></g></svg>
-              <span id="dispatch-btn-label">派发给当前 Agent</span>
-            </button>
-
-            <div class="grid-2">
-              <button id="btn-copy-pack" type="button" class="btn">
-                <span id="copy-ic-slot">
-                  <svg class="ic ic-sm ic-copy" viewBox="0 0 24 24">
-                    <rect class="cf" width="14" height="14" x="8" y="8" rx="2"/><path class="cb" d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
-                  </svg>
-                </span>
-                <span id="copy-label">复制任务包</span>
-              </button>
-              <button id="btn-cancel-job" type="button" class="btn btn-danger hidden">中止任务</button>
-            </div>
-
-            <div id="toast" class="hidden badge badge-ok" style="justify-content:center;padding:6px 10px;border-radius:8px"></div>
-          </div>
-        </div>
-
-        <div id="rpanel-gate" class="hidden panel-sec stack" style="flex:1;min-height:0">
-          <div class="between">
-            <h3 id="t-gate-title" class="sec-title">人工视觉审核门</h3>
-            <span id="gate-tag" class="badge"></span>
-          </div>
-          <p id="t-gate-desc" style="font-size:12px;color:var(--fg-secondary);margin:0"></p>
-          <div id="gate-list" class="stack" style="gap:8px;flex:1 1 0;min-height:140px;overflow-y:auto"></div>
-          <div class="stack" style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border)">
-            <button id="btn-gate-approve" type="button" class="btn btn-primary btn-full">
-              <svg class="ic ic-sm ic-shield" viewBox="0 0 24 24"><path class="sb" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-              <span id="t-gate-approve">验收签收并锁定阶段</span>
-            </button>
-            <div class="grid-2">
-              <button id="btn-gate-reject" type="button" class="btn">打回重修</button>
-              <button id="btn-gate-rollback" type="button" class="btn">
-                <svg class="ic ic-sm ic-rot" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                <span id="t-gate-rollback">回滚快照</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div id="rpanel-stream" class="hidden panel-sec stack" style="flex:1;min-height:0;gap:8px">
-          <div class="frame-box">
-            <div class="between" style="flex-wrap:wrap;gap:6px">
-              <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">CTRL</span><h3 id="t-stream-title" class="sec-title">任务进度与 MCP 实时监控</h3></div>
-              <span id="running-job-pill" class="badge hidden">运行中</span>
-            </div>
-            <div class="between" style="flex-wrap:wrap;gap:6px">
-              <button id="btn-mcp-hold" type="button" class="btn" style="padding:3px 8px;font-size:11px">MCP 派发：运行中</button>
-              <div class="row" style="gap:4px">
-                <span id="cb-status-pill" class="badge badge-ok mono" style="font-size:10px">付费护栏正常</span>
-                <button id="btn-cb-reset" type="button" class="btn hidden" style="padding:2px 6px;font-size:10px">复位</button>
-              </div>
-            </div>
-          </div>
-          <div class="frame-box">
-            <div class="row" style="gap:6px"><span class="frame-tag">JOBS</span><span id="t-jobs-title" style="font-size:11px;font-weight:600;color:var(--fg)">进行中 / 最近任务</span></div>
-            <div id="monitor-jobs-list" class="stack" style="gap:6px;max-height:150px;overflow-y:auto"></div>
-          </div>
-          <div class="frame-box" style="flex:1;min-height:0">
-            <div class="between" style="gap:4px">
-              <span class="frame-tag">STREAM</span>
-              <div class="row" style="gap:4px">
-                <button type="button" data-mflt="all" id="t-mflt-all" class="btn btn-active" style="padding:2px 7px;font-size:11px">全部</button>
-                <button type="button" data-mflt="mcp" id="t-mflt-mcp" class="btn" style="padding:2px 7px;font-size:11px">MCP 活动</button>
-                <button type="button" data-mflt="logs" id="t-mflt-logs" class="btn" style="padding:2px 7px;font-size:11px">系统日志</button>
-              </div>
-            </div>
-            <div id="monitor-mcp-list" class="stack mono" style="gap:5px;max-height:150px;flex-shrink:0;overflow-y:auto"></div>
-            <div id="stream-list" class="stack mono" style="gap:6px;flex:1 1 0;min-height:240px;overflow-y:auto"></div>
-          </div>
-        </div>
-
-        <div id="rpanel-glossary" class="hidden panel-sec stack" style="flex:1;min-height:0;gap:8px">
-          <div class="frame-box">
-            <div class="between">
-              <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">N1</span><h3 id="t-glossary-title" class="sec-title">图形学与 AI 3D 术语库</h3></div>
-              <span id="glossary-count-badge" class="badge mono">125</span>
-            </div>
-            <input id="glossary-search" class="input" placeholder="搜视觉感受（如：塑料、闪烁、穿模）或中英术语..." />
-            <select id="glossary-cat-select" class="select">
-              <option value="">全部 10 大分类</option>
-            </select>
-            <div id="glossary-domain-pills" class="row" style="flex-wrap:wrap;gap:4px"></div>
-          </div>
-          <div class="frame-box">
-            <div class="row" style="gap:6px"><span class="frame-tag">COMBO</span><span id="t-combo-title" style="font-size:11px;color:var(--fg-secondary)">快捷 Prompt 组合（点击直接插入）</span></div>
-            <div id="glossary-presets" class="row" style="flex-wrap:wrap;gap:4px"></div>
-          </div>
-          <div class="frame-box" style="flex:1;min-height:0">
-            <div id="glossary-list" class="stack" style="gap:6px;flex:1 1 0;min-height:240px;overflow-y:auto"></div>
-          </div>
-        </div>
-      </aside>
+      <!-- @include views/right_rail.html -->
     </main>
   </div>
 
