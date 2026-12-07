@@ -26,17 +26,19 @@ import { playHelloNekoSplash } from './modules/splash.js';
 import { initOnboarding } from './modules/onboarding.js';
 import { initTopbar } from './modules/topbar.js';
 import { initLeftRail, triggerBlenderRender } from './modules/left_rail.js';
+import { initTurnaround } from './modules/turnaround.js';
+import { initModeling } from './modules/modeling.js';
 
 // Legacy v0.2 plugins (migrated into frontend/js/modules/ in upcoming commits)
 import '/static/glossary.js';
 import '/static/monitor.js';
-import '/static/turnaround.js';
-import '/static/modeling.js';
 import '/static/node_graph.js';
 
 initOnboarding();
 initTopbar();
 initLeftRail();
+initTurnaround();
+initModeling();
 
 function renderPins() {
   const st = getStage();
