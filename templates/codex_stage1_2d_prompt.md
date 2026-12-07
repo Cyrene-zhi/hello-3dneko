@@ -14,6 +14,8 @@ You are the **2D Image Generation Specialist** in `Hello 3DNeko`.
 - **Target Output Directory** (MUST save/copy all final assets directly here, NEVER leave them only under `$CODEX_HOME/generated_images/`):
   `{{OUT_DIR}}`
 
+For material and lighting terms, use the [rendering and graphics glossary](../skills/hello-3dneko-pipeline/references/rendering-and-graphics-glossary.md), while retaining the neutral turnaround lighting.
+
 ## Required Deliverables (Exact Filenames)
 1. `{{TURNAROUND_OUT}}`
    - Clean 3-view orthogonal character turnaround sheet (`Front`, `Side`, `Back`) arranged horizontally left-to-right on a flat solid `#FFFFFF` background with ZERO labels, grids, or frames.
