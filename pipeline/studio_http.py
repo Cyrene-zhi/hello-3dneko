@@ -117,14 +117,6 @@ def make_handler(
                     if ctype and static_root in target.parents and target.is_file():
                         self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes())
                         return
-                    # Legacy fallback during incremental migration while pipeline/studio_ui still exists
-                    legacy_root = (Path(__file__).resolve().parent / "studio_ui").resolve()
-                    if len(parts) == 1 and legacy_root.is_dir():
-                        legacy_target = (legacy_root / parts[0]).resolve()
-                        legacy_ctype = _STATIC_CONTENT_TYPES.get(legacy_target.suffix.lower())
-                        if legacy_ctype and legacy_root in legacy_target.parents and legacy_target.is_file():
-                            self._send_bytes(HTTPStatus.OK, legacy_ctype, legacy_target.read_bytes())
-                            return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "static asset not found"})
                 return
 

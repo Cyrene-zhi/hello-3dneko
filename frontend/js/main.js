@@ -12,10 +12,8 @@ import { initModeling } from './modules/modeling.js';
 import { initNodeGraph } from './modules/node_graph.js';
 import { initViewport, startViewportLoop } from './modules/viewport.js';
 import { initRightRail } from './modules/right_rail.js';
-
-// Remaining legacy plugins (migrated in next commit)
-import '/static/glossary.js';
-import '/static/monitor.js';
+import { initMonitor } from './modules/monitor.js';
+import { initGlossary } from './modules/glossary.js';
 
 function connectEvents() {
   StudioAPI.connectSSE({
@@ -64,6 +62,8 @@ async function boot() {
   initNodeGraph();
   initViewport();
   initRightRail();
+  initMonitor();
+  initGlossary();
 
   playHelloNekoSplash(false);
   ui.serverState = await StudioAPI.getState();
