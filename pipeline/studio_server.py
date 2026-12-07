@@ -30,7 +30,12 @@ from typing import Any
 
 from pipeline.asset_triage import triage_asset
 from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT, now_iso, require_blender
-from pipeline.guards import CircuitBreaker, redact_secrets
+from pipeline.guards import CircuitBreaker, PaidCallGuardError, redact_secrets
+from pipeline.modeling_providers import (
+    ModelingRequest,
+    get_modeling_provider,
+    probe_modeling_providers,
+)
 from pipeline.studio_agents import (
     _builtin_agents,
     _dedupe_models as _dedupe_models,
@@ -523,6 +528,7 @@ class StudioStateManager(StudioJobs):
                 "agents": copy.deepcopy(agents),
                 "stages": copy.deepcopy(self.stages),
                 "turnaround_presets": copy.deepcopy(TURNAROUND_POSE_PRESETS),
+                "modeling_providers": probe_modeling_providers(),
                 "logs": copy.deepcopy(self.logs[:60]),
                 "mcp_queue_len": len(self.mcp_queue),
                 "mcp_dispatch_hold": self.mcp_dispatch_hold,
@@ -1426,6 +1432,293 @@ class StudioStateManager(StudioJobs):
 
     def _read_retopo_progress(self, work_dir: Path, max_iters: int) -> dict[str, Any]:
         return inspect_retopo_progress(work_dir, max_iters)
+
+    def _get_modeling_provider(self, provider_id: str):
+        return get_modeling_provider(provider_id)
+
+    def list_modeling_providers(self) -> list[dict[str, Any]]:
+        return probe_modeling_providers()
+
+    def _poll_and_finalize_modeling(
+        self,
+        job_id: str,
+        stage_id: str,
+        provider_id: str,
+        external_id: str,
+        req: ModelingRequest,
+        *,
+        poll_interval_sec: float = 2.0,
+        max_polls: int = 180,
+    ) -> None:
+        provider = self._get_modeling_provider(provider_id)
+        out_dir = self.workspace_dir / "modeling" / job_id
+        try:
+            for step in range(max_polls):
+                with self._lock:
+                    cur_job = self.jobs.get(job_id)
+                    if not cur_job or cur_job.get("status") == "cancelled":
+                        return
+                polled = provider.poll(external_id, req)
+                st = str(polled.get("status") or "running").lower()
+                with self._lock:
+                    job = self.jobs.get(job_id)
+                    if not job or job.get("status") == "cancelled":
+                        return
+                    job["progress"] = {
+                        "phase": str(polled.get("phase") or st),
+                        "percent": int(polled.get("percent", 50)),
+                        "detail": str(polled.get("detail") or f"{provider_id} {st}"),
+                    }
+                    self._save_persisted_jobs()
+                    snap_job = self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+                self.broadcast("job", snap_job)
+
+                if st == "completed":
+                    dl = provider.download(external_id, out_dir, req)
+                    primary = str(dl.get("primary_asset") or "")
+                    with self._lock:
+                        job = self.jobs.get(job_id)
+                        if not job or job.get("status") == "cancelled":
+                            return
+                        job["status"] = "completed"
+                        job["finished_at"] = now_iso()
+                        job["output_asset"] = primary
+                        job["result"] = dl
+                        job["progress"] = {"phase": "completed", "percent": 100, "detail": Path(primary).name if primary else "Downloaded"}
+                        if stage_id in self.stages and primary:
+                            stage = self.stages[stage_id]
+                            stage["asset_path"] = primary
+                            stage["status"] = "review"
+                            stage["status_text"] = "3D 待验"
+                            stage["snapshots"].append(
+                                {
+                                    "id": f"GEN-{len(stage['snapshots']) + 1:02d}",
+                                    "label": f"{provider_id}: {Path(primary).name}",
+                                    "time": time.strftime("%H:%M:%S"),
+                                    "asset_path": primary,
+                                    "external_id": external_id,
+                                }
+                            )
+                            for m in stage.get("metrics") or []:
+                                if m.get("label") == "Provider":
+                                    m["val"] = provider_id
+                                elif m.get("label") == "External ID":
+                                    m["val"] = external_id[:14]
+                        self._save_persisted()
+                        self._save_persisted_jobs()
+                        snap_job = self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+                    self.add_log("3D-GEN", f"[{job_id}] 3D 产物下载完成并已绑定至 {stage_id.upper()}: {Path(primary).name if primary else out_dir.name}")
+                    self.broadcast("job", snap_job)
+                    self.broadcast("state", self.snapshot_state())
+                    return
+
+                if st == "failed":
+                    err_msg = str(polled.get("detail") or "Remote modeling task failed")
+                    with self._lock:
+                        job = self.jobs.get(job_id)
+                        if job:
+                            job["status"] = "failed"
+                            job["error"] = redact_secrets(err_msg)
+                            job["finished_at"] = now_iso()
+                            job["progress"] = {"phase": "failed", "percent": 0, "detail": redact_secrets(err_msg)}
+                            self._save_persisted_jobs()
+                            snap_job = self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+                    self.add_log("ERROR", f"[{job_id}] AI 3D 建模失败（零自动重试）: {redact_secrets(err_msg)}")
+                    self.broadcast("job", snap_job)
+                    self.broadcast("state", self.snapshot_state())
+                    return
+
+                if step + 1 < max_polls and poll_interval_sec > 0:
+                    time.sleep(poll_interval_sec)
+
+            with self._lock:
+                job = self.jobs.get(job_id)
+                if job and job.get("status") == "running":
+                    job["status"] = "interrupted_recoverable"
+                    job["error"] = "Poll window elapsed; external_id persisted for safe resume"
+                    self._save_persisted_jobs()
+                    snap_job = self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+            self.broadcast("job", snap_job)
+            self.broadcast("state", self.snapshot_state())
+        except Exception as exc:
+            clean_err = redact_secrets(str(exc))
+            with self._lock:
+                job = self.jobs.get(job_id)
+                if job and job.get("status") != "cancelled":
+                    job["status"] = "interrupted_recoverable" if external_id else "failed"
+                    job["error"] = clean_err
+                    job["finished_at"] = now_iso()
+                    self._save_persisted_jobs()
+                    snap_job = self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+            self.add_log("ERROR", f"[{job_id}] AI 3D 轮询/下载中断（已保底 external_id={external_id}）: {clean_err}")
+            self.broadcast("job", snap_job)
+            self.broadcast("state", self.snapshot_state())
+
+    def start_modeling_job(
+        self,
+        *,
+        stage_id: str | None = None,
+        provider: str = "rodin_cli",
+        action: str = "generate",
+        images: list[str] | None = None,
+        prompt: str = "",
+        tier: str = "Gen-2.5-High",
+        mesh_mode: str = "Raw",
+        source_external_id: str = "",
+        submit_url: str = "",
+        poll_url_template: str = "",
+        api_key_env: str = "HELLO_3DNEKO_3D_API_KEY",
+        dry_run: bool = True,
+        sync: bool = False,
+        poll_interval_sec: float = 2.0,
+    ) -> dict[str, Any]:
+        sid = self.resolve_stage_id(stage_id)
+        img_paths = [Path(p) for p in (images or []) if str(p).strip()]
+        # Convenience fallback: if no images supplied and a turnaround bundle exists in workspace stages, attach its views
+        if not img_paths and action == "generate":
+            with self._lock:
+                candidate_bundle = self.stages[sid].get("turnaround_bundle")
+                if not candidate_bundle:
+                    for st_item in self.stages.values():
+                        if st_item.get("turnaround_bundle"):
+                            candidate_bundle = st_item["turnaround_bundle"]
+                            break
+            if isinstance(candidate_bundle, dict):
+                img_paths = [Path(v["path"]) for v in candidate_bundle.get("views") or [] if v.get("path")]
+
+        req = ModelingRequest(
+            provider=provider,
+            action=action,
+            images=img_paths,
+            prompt=prompt,
+            tier=tier,
+            mesh_mode=mesh_mode,
+            source_external_id=source_external_id,
+            submit_url=submit_url,
+            poll_url_template=poll_url_template,
+            api_key_env=api_key_env,
+        )
+        job_id = f"GEN-{uuid.uuid4().hex[:6].upper()}"
+        if dry_run:
+            plan = {
+                "status": "dry_run",
+                "job_id": job_id,
+                "stage_id": sid,
+                "provider": provider,
+                "action": action,
+                "tier": tier,
+                "mesh_mode": mesh_mode,
+                "images": [str(p) for p in img_paths],
+                "prompt": prompt,
+                "circuit_breaker": self.get_circuit_breaker_status(),
+            }
+            self.add_log("3D-PLAN", f"[{sid.upper()}] AI 3D 建模预演通过 ({provider} · {action} · {len(img_paths)} 图)")
+            self.broadcast("state", self.snapshot_state())
+            return plan
+
+        self.breaker.check_before_call(f"modeling_submit:{provider}:{action}")
+        prov = self._get_modeling_provider(provider)
+        succeeded = False
+        try:
+            submitted = prov.submit(req)
+            succeeded = True
+        except Exception as exc:
+            raise PaidCallGuardError(redact_secrets(str(exc))) from None
+        finally:
+            self.breaker.record_attempt(succeeded)
+
+        external_id = str(submitted["external_id"])
+        job_record = {
+            "id": job_id,
+            "kind": "ai_3d_generate",
+            "category": "ai_3d_api",
+            "provider": provider,
+            "source": "ui",
+            "stage_id": sid,
+            "action": action,
+            "external_id": external_id,
+            "status": "running",
+            "started_at": now_iso(),
+            "progress": {"phase": str(submitted.get("status") or "queued"), "percent": 15, "detail": f"Submitted ({external_id})"},
+            "request_meta": {
+                "provider": provider,
+                "action": action,
+                "submit_url": submit_url,
+                "poll_url_template": poll_url_template,
+                "api_key_env": api_key_env,
+            },
+            "log_tail": [f"Submitted {provider} ({action}) -> external_id={external_id}"],
+        }
+        with self._lock:
+            self.jobs[job_id] = job_record
+            self._save_persisted_jobs()
+            job_snap = self._sanitize_job(job_record, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+        self.add_log("3D-GEN", f"[{job_id}] 已提交 {provider} 3D 建模任务并落盘 external_id={external_id}")
+        self.broadcast("job", job_snap)
+        self.broadcast("state", self.snapshot_state())
+
+        if sync:
+            self._poll_and_finalize_modeling(
+                job_id, sid, provider, external_id, req, poll_interval_sec=poll_interval_sec
+            )
+            with self._lock:
+                final_job = self._sanitize_job(self.jobs[job_id], compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+            return {"job": final_job, "external_id": external_id}
+
+        threading.Thread(
+            target=self._poll_and_finalize_modeling,
+            args=(job_id, sid, provider, external_id, req),
+            kwargs={"poll_interval_sec": poll_interval_sec},
+            daemon=True,
+        ).start()
+        return {"job": job_snap, "external_id": external_id}
+
+    def resume_modeling_job(self, job_id: str, *, sync: bool = False, poll_interval_sec: float = 2.0) -> dict[str, Any]:
+        """Resume polling/downloading a persisted external_id WITHOUT re-submitting a paid call."""
+        with self._lock:
+            job = self.jobs.get(job_id)
+            if not job:
+                raise KeyError(f"Unknown job: {job_id}")
+            external_id = str(job.get("external_id") or "").strip()
+            if not external_id:
+                raise ValueError(f"Job '{job_id}' has no persisted external_id to resume")
+            if job.get("status") == "running":
+                return {"job": self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT), "resumed": False}
+            meta = job.get("request_meta") or {}
+            provider = str(meta.get("provider") or job.get("provider") or "rodin_cli")
+            stage_id = str(job.get("stage_id") or self.active_stage)
+            req = ModelingRequest(
+                provider=provider,
+                action=str(meta.get("action") or job.get("action") or "generate"),
+                submit_url=str(meta.get("submit_url") or ""),
+                poll_url_template=str(meta.get("poll_url_template") or ""),
+                api_key_env=str(meta.get("api_key_env") or "HELLO_3DNEKO_3D_API_KEY"),
+            )
+            job["status"] = "running"
+            job["error"] = ""
+            job["progress"] = {"phase": "resuming_poll", "percent": 30, "detail": f"Resuming poll ({external_id})"}
+            self._save_persisted_jobs()
+            job_snap = self._sanitize_job(job, compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+
+        self.add_log("3D-GEN", f"[{job_id}] 幂等恢复轮询（不重复扣费）external_id={external_id}")
+        self.broadcast("job", job_snap)
+        self.broadcast("state", self.snapshot_state())
+
+        if sync:
+            self._poll_and_finalize_modeling(
+                job_id, stage_id, provider, external_id, req, poll_interval_sec=poll_interval_sec
+            )
+            with self._lock:
+                final_job = self._sanitize_job(self.jobs[job_id], compact_log_limit=SNAPSHOT_JOB_LOG_TAIL_LIMIT)
+            return {"job": final_job, "resumed": True}
+
+        threading.Thread(
+            target=self._poll_and_finalize_modeling,
+            args=(job_id, stage_id, provider, external_id, req),
+            kwargs={"poll_interval_sec": poll_interval_sec},
+            daemon=True,
+        ).start()
+        return {"job": job_snap, "resumed": True}
 
     # --- Built-in MCP JSON-RPC 2.0 Handler ---
     def handle_mcp_rpc(self, body: Any) -> dict[str, Any] | None:

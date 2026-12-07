@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,7 +33,8 @@ class RodinJobSpec:
 
 
 def _run_hyper3d(cmd_name: str, args: list[str]) -> dict[str, Any]:
-    cmd = ["cmd", "/c", cmd_name, "--output", "json"] + args
+    prefix = ["cmd", "/c", cmd_name] if os.name == "nt" else [cmd_name]
+    cmd = prefix + ["--output", "json"] + args
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise PaidCallGuardError(

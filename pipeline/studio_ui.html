@@ -736,6 +736,35 @@
           </div>
         </section>
 
+        <section id="left-modeling-card" class="panel-sec stack hidden">
+          <div class="sec-head" style="margin-bottom:0">
+            <h2 class="sec-title">AI 3D 建模控制台</h2>
+            <span id="mod-provider-badge" class="badge mono" style="font-size:10px">-</span>
+          </div>
+          <div class="stack" style="gap:6px">
+            <div id="mod-images-summary" style="font-size:11px;color:var(--fg-secondary)">尚未绑定切片</div>
+            <div class="grid-2">
+              <select id="mod-provider" class="select">
+                <option value="rodin_cli">Hyper3D Rodin CLI</option>
+                <option value="generic_http">开放 HTTP 3D API</option>
+              </select>
+              <select id="mod-action" class="select">
+                <option value="generate">Generate (整模)</option>
+                <option value="bang">BANG (拆件)</option>
+                <option value="rigging">Rigging (绑骨)</option>
+              </select>
+            </div>
+            <input id="mod-prompt" class="input" placeholder="可选：补充 3D 建模英文提示词..." />
+            <div class="grid-2">
+              <select id="mod-mode" class="select">
+                <option value="dry_run" selected>通道预演 (零扣费)</option>
+                <option value="live">实机提交 (幂等锁)</option>
+              </select>
+              <button id="btn-mod-submit" type="button" class="btn btn-primary">执行 3D 建模</button>
+            </div>
+          </div>
+        </section>
+
         <section class="panel-sec stack">
           <div class="sec-head" style="margin-bottom:0">
             <h2 id="t-bl-panel" class="sec-title">无头 Blender 实机控制</h2>
@@ -2313,5 +2342,6 @@
   <script src="/static/glossary.js"></script>
   <script src="/static/monitor.js"></script>
   <script src="/static/turnaround.js"></script>
+  <script src="/static/modeling.js"></script>
 </body>
 </html>

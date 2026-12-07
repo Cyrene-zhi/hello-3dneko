@@ -887,6 +887,68 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "studio_start_3d_generation",
+        "description": (
+            "Dry-run or launch an idempotent BYOK AI 3D modeling job (Rodin CLI or open HTTP 3D API), "
+            "persisting external_id before polling and streaming progress to Studio Monitor."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "stage_id": {
+                    "type": "string",
+                    "description": "Optional stage id (defaults to active stage).",
+                },
+                "provider": {
+                    "type": "string",
+                    "enum": ["rodin_cli", "generic_http"],
+                    "default": "rodin_cli",
+                    "description": "AI 3D modeling provider adapter.",
+                },
+                "action": {
+                    "type": "string",
+                    "enum": ["generate", "bang", "rigging"],
+                    "default": "generate",
+                    "description": "Modeling action to execute.",
+                },
+                "images": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional list of local PNG/JPG image paths (auto-uses stage turnaround views when omitted).",
+                },
+                "prompt": {
+                    "type": "string",
+                    "description": "Optional text guidance prompt.",
+                },
+                "tier": {
+                    "type": "string",
+                    "default": "Gen-2.5-High",
+                    "description": "Quality tier (for Rodin CLI).",
+                },
+                "mesh_mode": {
+                    "type": "string",
+                    "default": "Raw",
+                    "description": "Mesh mode (Raw or Quad).",
+                },
+                "source_external_id": {
+                    "type": "string",
+                    "description": "Parent external_id when running 'bang' or 'rigging'.",
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "Default true for zero-cost preflight; set false to execute paid API.",
+                },
+                "sync": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Wait until download finishes (true) or track asynchronously in Studio Monitor (false).",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_ALLOWED_KEYS: dict[str, frozenset[str]] = {
@@ -1119,6 +1181,38 @@ def _tool_register_turnaround(manager: Any, args: dict[str, Any]) -> Any:
     )
 
 
+def _tool_start_3d_generation(manager: Any, args: dict[str, Any]) -> Any:
+    stage_id = _opt_str(args, "stage_id") or None
+    provider = _opt_str(args, "provider", default="rodin_cli") or "rodin_cli"
+    action = _opt_str(args, "action", default="generate") or "generate"
+    raw_images = args.get("images")
+    if raw_images is not None:
+        if not isinstance(raw_images, list) or not all(isinstance(x, str) for x in raw_images):
+            raise MCPInvalidParamsError("Parameter 'images' must be a list of file path strings")
+        images = [x.strip() for x in raw_images if x.strip()]
+    else:
+        images = None
+    prompt = _opt_str(args, "prompt", default="") or ""
+    tier = _opt_str(args, "tier", default="Gen-2.5-High") or "Gen-2.5-High"
+    mesh_mode = _opt_str(args, "mesh_mode", default="Raw") or "Raw"
+    source_external_id = _opt_str(args, "source_external_id", default="") or ""
+    dry_run = _opt_bool(args, "dry_run", default=True)
+    sync = _opt_bool(args, "sync", default=False)
+    assert dry_run is not None and sync is not None
+    return manager.start_modeling_job(
+        stage_id=stage_id,
+        provider=provider,
+        action=action,
+        images=images,
+        prompt=prompt,
+        tier=tier,
+        mesh_mode=mesh_mode,
+        source_external_id=source_external_id,
+        dry_run=dry_run,
+        sync=sync,
+    )
+
+
 TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_get_state": _tool_get_state,
     "studio_list_tickets": _tool_list_tickets,
@@ -1136,6 +1230,7 @@ TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_search_glossary": _tool_search_glossary,
     "studio_list_mcp_activity": _tool_list_mcp_activity,
     "studio_register_turnaround": _tool_register_turnaround,
+    "studio_start_3d_generation": _tool_start_3d_generation,
 }
 
 

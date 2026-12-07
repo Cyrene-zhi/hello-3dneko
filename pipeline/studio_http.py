@@ -107,6 +107,10 @@ def make_handler(
                 self._send_json(HTTPStatus.OK, manager.blender_info)
                 return
 
+            if path == "/api/modeling/providers":
+                self._send_json(HTTPStatus.OK, {"providers": manager.list_modeling_providers()})
+                return
+
             if path == "/api/jobs":
                 qs = urllib.parse.parse_qs(parsed.query)
                 raw_limit = (qs.get("limit") or ["20"])[0]
@@ -386,6 +390,35 @@ def make_handler(
 
                 if path == "/api/circuit-breaker/reset":
                     self._send_json(HTTPStatus.OK, manager.reset_circuit_breaker())
+                    return
+
+                if path == "/api/modeling/generate":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.start_modeling_job(
+                            stage_id=body.get("stage_id"),
+                            provider=str(body.get("provider", "rodin_cli")),
+                            action=str(body.get("action", "generate")),
+                            images=body.get("images") if isinstance(body.get("images"), list) else None,
+                            prompt=str(body.get("prompt", "")),
+                            tier=str(body.get("tier", "Gen-2.5-High")),
+                            mesh_mode=str(body.get("mesh_mode", "Raw")),
+                            source_external_id=str(body.get("source_external_id", "")),
+                            submit_url=str(body.get("submit_url", "")),
+                            poll_url_template=str(body.get("poll_url_template", "")),
+                            api_key_env=str(body.get("api_key_env", "HELLO_3DNEKO_3D_API_KEY")),
+                            dry_run=bool(body.get("dry_run", True)),
+                            sync=bool(body.get("sync", False)),
+                        ),
+                    )
+                    return
+
+                if path.startswith("/api/modeling/jobs/") and path.endswith("/resume"):
+                    job_id = path[len("/api/modeling/jobs/") : -len("/resume")]
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.resume_modeling_job(job_id, sync=bool(body.get("sync", False))),
+                    )
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
