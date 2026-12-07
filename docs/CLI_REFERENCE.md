@@ -1,0 +1,146 @@
+# Hello 3DNeko CLI 命令参考
+
+从仓库根目录运行命令。示例中的 `"<…>"` 是占位符，执行前替换为本机路径并保留引号。首次使用看 [README 快速开始](../README.md#快速开始)。
+
+## 环境安装与离线测试
+
+1. **检查环境并安装底座（需 Python `>= 3.10` 与本地 Blender `4.x` / `5.x`）**
+   ```powershell
+   python -m pip install -e .
+   ```
+   - 若 Blender 不在 `PATH` 且未被自动发现（例如 Steam 安装），请在运行 CLI 的同一终端中设置 Blender 可执行文件的路径。`.env.example` 只是变量清单，CLI 不会自动加载 `.env`。
+
+     PowerShell（Windows）：
+     ```powershell
+     $env:HELLO_3DNEKO_BLENDER_EXE = '<Blender 安装目录>\blender.exe'
+     ```
+
+     Bash（Linux / macOS）：
+     ```bash
+     export HELLO_3DNEKO_BLENDER_EXE='/path/to/blender'
+     ```
+
+     在仓库根目录可用下列命令验证 CLI 解析到的路径（不会启动 Blender）：
+     ```shell
+     python -c "from pipeline.config import DEFAULT_BLENDER_EXE, require_blender; print(require_blender(DEFAULT_BLENDER_EXE))"
+     ```
+2. **确认离线单测通过（零付费 API 调用）**
+   ```powershell
+   python -m unittest discover -s tests -p "test_*.py" -v
+   ```
+
+## 角色资产闭环
+
+**初始化一个角色工作区**
+
+```shell
+python run_pipeline.py init --id neko_demo --name "Demo Character" --brief "Cel-shaded anime character in 40-deg open A-pose"
+```
+
+**逐件全息体检与本机可用后端探测（建议在重拓扑/烘焙前先运行）**
+
+```shell
+python run_pipeline.py triage --input "<raw_model.glb>" --out projects/triage_demo
+```
+
+**预演前置全链路状态机（Dry-Run 不产生任何付费调用）**
+
+```shell
+python run_pipeline.py run --project projects/neko_demo --dry-run
+```
+
+**闭环重拓扑 + 多件配额分摊 + 逐壳/间隙防丢门禁 + 法向守卫贴合 + 6 维验收**
+
+```shell
+python run_pipeline.py retopo --input "<raw_model.glb>" --out projects/retopo_demo --max-iters 5
+```
+
+**自主 UV 展开、共享图集按通道 PBR/AO 烘焙与四项法线诊断（可用 pack-glb 修补零切线）**
+
+```shell
+python run_pipeline.py uv-bake --high "<high.glb>" --low "<low.blend>" --out projects/uv_bake_demo --max-iters 4
+python run_pipeline.py pack-glb --input "<in.glb>" --out "<packed.glb>"
+```
+
+**多视角高清贴图反投（保留原四边面低模，拍摄柔光底图 -> 锁轮廓透明重绘 -> 遮挡安全反投 + 16px 扩边 4K 烘焙）**
+
+```shell
+python -B run_pipeline.py uv-hd-retex prepare --input "<low.blend>" --out projects/retex_demo --size 4096
+python -B run_pipeline.py uv-hd-retex align --out projects/retex_demo --views-dir projects/retex_demo/generated/selected
+python -B run_pipeline.py uv-hd-retex bake --high "<high.glb>" --out projects/retex_demo
+```
+
+**通用视觉点选删面与外科平面直切（支持 10x10 网格采图、穿透选面、bisect_plane 直切与暗底线框复检）**
+
+```shell
+python run_pipeline.py visual-cull --input "<fitted.blend>" --out projects/vc_demo --mode capture
+python run_pipeline.py visual-cull --input "<fitted.blend>" --out projects/vc_demo --mode bisect --bisect "front_skirt:0.39,0.38->0.39,0.65:drop=right" --bisect "front_skirt:0.61,0.38->0.61,0.65:drop=left" --bisect "front_skirt:0.35,0.385->0.65,0.385:drop=below" --exclude "back:0.0,0.0,1.0,1.0" --bisect-depth-m 0.22
+```
+
+**状态化 Agent 专用修模工作台（类 Blender Edit Mode：三联图 + 推近 + 框选/选连通壳/剥内壁/扩缩选/直切/撤回/清理）**
+
+```shell
+python run_pipeline.py surgeon --session projects/sg_demo --action open --input "<garment.blend>" --view front_skirt --zoom 1.25
+```
+
+**双科 Agent 练手场（纯程序化出题 + 100 分制自动阅卷，零外部模型依赖）**
+
+```shell
+python run_pipeline.py dojo --dojo-dir projects/dojo_surgery --exam surgery --action setup
+python run_pipeline.py dojo --dojo-dir projects/dojo_retopo --exam retopo_500k --action setup
+```
+
+题目一用 `surgeon` 清理内囊与隐形环，保持外裙完整；题目二用 `retopo` 完成闭环重拓扑，保住非对称侧飘带。完成后分别使用原 `--dojo-dir` 和 `--exam`，将 `--action setup` 改为 `--action grade`。验收看 `dojo_scorecard.json`（`PASS >= 90/100`）和对应的三联图或四边面线框图。
+
+**汇总 7 项统一实验指标并生成本地记分卡**
+
+```shell
+python run_pipeline.py experiments
+```
+
+## 头发与布料
+
+**二次元 3D 头发工艺质检 & 发束控制点 JSON 四边面重构（去飞线 + 拱形饱满发片 + 锋利收尖 + Smooth Cage 蛋壳法线）**
+
+```shell
+python run_pipeline.py hair-craft --mode polish --input "<hair.glb>" --out projects/hair_craft_demo --strip-uv --toon-mat
+python run_pipeline.py hair-rebuild --json "<strands.json>" --out projects/hair_rebuild_demo --head "<head.glb>"
+```
+
+**服装拟合 + 谐波场权重求解 + 4 极限动作压测**
+
+```shell
+python run_pipeline.py cloth-rig --body "<rigged_body.glb>" --garment "<garment.glb>" --out projects/cloth_rig_demo --max-iters 3
+```
+
+## 硬表面 GRE
+
+`gre/` 是与角色管线并列的独立硬表面精修子包。批跑入口是 `python -m gre.pipeline`，不通过 `run_pipeline.py` 调用。各阶段的验收与回滚见 [GRE 使用说明](../gre/README.md)。
+
+**确定性几何精修与批跑（GRE P0–P5：平面/多平面关系/特征保护去噪 + 独立 QA 九项门禁与回滚）**
+
+```shell
+python gre_testdata/table/reproduce.py --blender "<blender.exe>" --output-dir gre_testdata/table
+python tests/run_gre_p1.py --blender "<blender.exe>" --numpy-python "<blender_python.exe>" --data ./gre_testdata/table --output-dir ./outputs/p1_reproduced
+python tests/run_gre_p3.py --blender "<blender.exe>" --numpy-python "<blender_python.exe>" --data ./gre_testdata/cabinet --output-dir ./outputs/p3_reproduced
+python tests/run_gre_p4.py --blender "<blender.exe>" --numpy-python "<blender_python.exe>" --data ./gre_testdata/vase --output-dir ./outputs/p4_reproduced
+python -m gre.pipeline batch --blender "<blender.exe>" --output-dir ./outputs/gre_p5_reproduced
+```
+
+## Studio 与 MCP
+
+**启动轻量化本地图形工作台（无头 Blender 实拍 + 链接任意 Agent 推进任务 + 中英双语）**
+
+```shell
+python run_pipeline.py studio --open
+```
+
+**可选：以 Stdio MCP Server 桥接运行中的 Studio（供外部 MCP Agent 双向读写视觉工单）**
+
+```shell
+python run_pipeline.py studio-mcp --studio-url http://127.0.0.1:8765
+```
+
+## 给 Agent 的入口
+
+先读 [协作规则](../AGENTS.md) 和 [管线 Skill](../skills/hello-3dneko-pipeline/SKILL.md)，再选择上面的命令。
