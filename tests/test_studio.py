@@ -652,18 +652,32 @@ class StudioServerTests(unittest.TestCase):
         self.assertEqual(patched["status"], "in_progress")
         self.assertEqual(patched["resolution"], "Working via REST")
 
-        # Verify served UI contains ticket status badges & escHtml escaping across tickets, logs, snapshots, and pins
+        # Verify served UI & modular scripts contain ticket status badges & escHtml escaping across tickets, logs, snapshots, and pins
         with urllib.request.urlopen(f"{self.base_url}/", timeout=15) as ui_resp:
             html = ui_resp.read().decode("utf-8")
             self.assertEqual(ui_resp.status, 200)
-            self.assertIn("ticketStatuses", html)
-            self.assertIn("ticketResolutionPrefix", html)
-            self.assertIn("escHtml", html)
-            self.assertIn('data-pinid="${escHtml(tk.id)}"', html)
-            self.assertIn("escHtml(row.msg)", html)
-            self.assertIn("escHtml(row.tag)", html)
-            self.assertIn("escHtml(sn.name)", html)
-            self.assertIn("escHtml(sn.meta)", html)
+            self.assertIn("/static/js/main.js", html)
+            self.assertIn('id="panel-nodegraph"', html)
+            self.assertIn('id="rpanel-dispatch"', html)
+
+        def _fetch_text(rel_url: str) -> str:
+            with urllib.request.urlopen(f"{self.base_url}{rel_url}", timeout=10) as resp:
+                self.assertEqual(resp.status, 200)
+                return resp.read().decode("utf-8")
+
+        i18n_js = _fetch_text("/static/js/core/i18n.js")
+        store_js = _fetch_text("/static/js/core/store.js")
+        viewport_js = _fetch_text("/static/js/modules/viewport.js")
+        right_rail_js = _fetch_text("/static/js/modules/right_rail.js")
+        left_rail_js = _fetch_text("/static/js/modules/left_rail.js")
+        self.assertIn("ticketStatuses", i18n_js)
+        self.assertIn("ticketResolutionPrefix", i18n_js)
+        self.assertIn("escHtml", store_js)
+        self.assertIn('data-pinid="${escHtml(tk.id)}"', viewport_js)
+        self.assertIn("escHtml(row.msg)", right_rail_js)
+        self.assertIn("escHtml(row.tag)", right_rail_js)
+        self.assertIn("escHtml(sn.name)", left_rail_js)
+        self.assertIn("escHtml(sn.meta)", left_rail_js)
 
         # 7. Reload StudioStateManager from persisted studio_state.json -> all extended fields intact
         reloaded = StudioStateManager(workspace_dir=Path(self._tmp.name))
@@ -1502,12 +1516,14 @@ class StudioServerTests(unittest.TestCase):
         terms = [item["term_en"] for item in visual["items"]]
         self.assertTrue(any("Specular Antialiasing" in t or "Mipmaps" in t or "TAA" in t for t in terms))
 
-        # Static asset serving works for glossary.js and blocks path traversal
-        with urllib.request.urlopen(f"{self.base_url}/static/glossary.js", timeout=10) as resp:
+        # Static asset serving works for modular glossary.js and blocks path traversal
+        with urllib.request.urlopen(f"{self.base_url}/static/js/modules/glossary.js", timeout=10) as resp:
             self.assertEqual(resp.status, 200)
             self.assertIn(b"StudioApp", resp.read())
         bad_code, _ = _req_raw(f"{self.base_url}/static/..%2Fstudio_server.py", method="GET")
         self.assertEqual(bad_code, 404)
+        bad_nested_code, _ = _req_raw(f"{self.base_url}/static/js/..%2F..%2Fpipeline/studio_server.py", method="GET")
+        self.assertEqual(bad_nested_code, 404)
 
         # MCP studio_search_glossary returns structured catalog results
         mcp_res = self._mcp_call(
@@ -1567,10 +1583,10 @@ class StudioServerTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(saved_layout["nodes"]["n_brief"], {"x": 50, "y": 60})
         self.assertEqual(len(saved_layout["custom_edges"]), 1)
-        with urllib.request.urlopen(f"{self.base_url}/static/node_studio.css", timeout=10) as resp:
+        with urllib.request.urlopen(f"{self.base_url}/static/css/node_graph.css", timeout=10) as resp:
             self.assertEqual(resp.status, 200)
             self.assertIn(b".ng-node", resp.read())
-        with urllib.request.urlopen(f"{self.base_url}/static/node_graph.js", timeout=10) as resp:
+        with urllib.request.urlopen(f"{self.base_url}/static/js/modules/node_graph.js", timeout=10) as resp:
             self.assertEqual(resp.status, 200)
             self.assertIn(b"DEFAULT_EDGES", resp.read())
 
