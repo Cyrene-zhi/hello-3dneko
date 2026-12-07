@@ -29,6 +29,8 @@ Read `asset_profile.json` before choosing a route. Check `available_backends`, `
 
 Set `HELLO_3DNEKO_AUTOREMESHER_EXE` to a local AutoRemesher 1.2.0 executable or make it available on `PATH`. Set `HELLO_3DNEKO_PYMESHLAB_PYTHON` to the separate PyMeshLab Python environment. Triage probes both backends. [PyMeshLab setup and operations](../../gpl_workers/README.md)
 
+Use the [rendering and graphics glossary](./references/rendering-and-graphics-glossary.md) for Stage 1 visual briefs, Stage 4 material polish, and `uv-hd-retex` reviews.
+
 ## Verify before delivery
 
 - Keep the Apache-2.0 control plane and GRE math core free of Blender and GPL-worker imports. Send Blender work through the headless GPL worker boundary.

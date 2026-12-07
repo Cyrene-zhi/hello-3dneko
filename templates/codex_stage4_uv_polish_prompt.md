@@ -14,6 +14,8 @@ Stage 3 cleaned the 3D mesh/rig in Blender and exported baseline white-bg render
   - Baseline 3D Renders (`front`, `face_closeup`, etc.): attached via `-i` and listed in `{{RENDERS_DIR}}`
   - Authoritative 2D Turnaround Reference: `{{TURNAROUND_REF}}`
 
+Use the [rendering and graphics glossary](../skills/hello-3dneko-pipeline/references/rendering-and-graphics-glossary.md) for roughness, metalness, AO, texel density and anisotropic highlights.
+
 ## Required Deliverables (Save Directly Under `{{OUT_DIR}}`)
 1. **High-Res Dedicated Eye/Iris Texture(s)** via built-in `image_gen`:
    - `{{EYE_LEFT_OUT}}` (square `1024x1024`, clean front-facing anime iris + sclera/highlight art matching the character's Left Eye color/starlight design)
