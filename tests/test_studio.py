@@ -1604,7 +1604,7 @@ class StudioServerTests(unittest.TestCase):
             ):
                 self.assertIn(marker, root_html)
         with urllib.request.urlopen(
-            f"{self.base_url}/static/fonts/cormorant-garamond-600-italic.woff2", timeout=10
+            f"{self.base_url}/static/fonts/orbitron-600.woff2", timeout=10
         ) as resp:
             self.assertEqual(resp.status, 200)
             self.assertEqual(resp.headers.get("Content-Type"), "font/woff2")
@@ -1613,7 +1613,7 @@ class StudioServerTests(unittest.TestCase):
         self.assertEqual(bad_font_code, 404)
         with urllib.request.urlopen(f"{self.base_url}/static/css/splash.css", timeout=10) as resp:
             self.assertEqual(resp.status, 200)
-            self.assertIn(b"cormorant-garamond-600-italic.woff2", resp.read())
+            self.assertIn(b"orbitron-600.woff2", resp.read())
         with urllib.request.urlopen(f"{self.base_url}/static/js/modules/splash.js", timeout=10) as resp:
             self.assertEqual(resp.status, 200)
             splash_js = resp.read()
