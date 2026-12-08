@@ -3,7 +3,7 @@
 import { StudioAPI } from './core/api.js';
 import { $, emitSSE, renderAll, t, ui } from './core/store.js';
 
-import { playHelloNekoSplash } from './modules/splash.js';
+import { initSplash, playHelloNekoSplash } from './modules/splash.js';
 import { initOnboarding } from './modules/onboarding.js';
 import { initTopbar } from './modules/topbar.js';
 import { initLeftRail } from './modules/left_rail.js';
@@ -54,6 +54,7 @@ function connectEvents() {
 }
 
 async function boot() {
+  initSplash();
   initOnboarding();
   initTopbar();
   initLeftRail();

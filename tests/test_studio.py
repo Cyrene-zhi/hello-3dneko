@@ -1609,6 +1609,36 @@ class StudioServerTests(unittest.TestCase):
             self.assertEqual(resp.status, 200)
             self.assertIn(b"DEFAULT_EDGES", resp.read())
 
+        # Redesigned splash assets, offline WOFF2 font delivery & sound import UI hooks
+        with urllib.request.urlopen(f"{self.base_url}/", timeout=10) as resp:
+            root_html = resp.read().decode("utf-8")
+            self.assertEqual(resp.status, 200)
+            for marker in (
+                'id="splash-horizon"',
+                'id="splash-word-hello"',
+                'id="splash-word-neko"',
+                'id="splash-sound-popover"',
+                'id="splash-snd-file"',
+                'id="ob-btn-splash-sound"',
+            ):
+                self.assertIn(marker, root_html)
+        with urllib.request.urlopen(
+            f"{self.base_url}/static/fonts/orbitron-600.woff2", timeout=10
+        ) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Content-Type"), "font/woff2")
+            self.assertTrue(resp.read().startswith(b"wOF2"))
+        bad_font_code, _ = _req_raw(f"{self.base_url}/static/fonts/..%2F..%2Fpipeline/studio_server.py", method="GET")
+        self.assertEqual(bad_font_code, 404)
+        with urllib.request.urlopen(f"{self.base_url}/static/css/splash.css", timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn(b"orbitron-600.woff2", resp.read())
+        with urllib.request.urlopen(f"{self.base_url}/static/js/modules/splash.js", timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            splash_js = resp.read()
+            self.assertIn(b"initSplash", splash_js)
+            self.assertIn(b"nekobell", splash_js)
+
     def test_edit_then_use_old_and_new_tickets(self) -> None:
         _, old = self._stage_req("/api/tickets", "POST", stage_id="s1", note="before")
         title, note = "建模检查 <b>test</b>", "Check <b>notes</b>"
