@@ -2,6 +2,19 @@
 
 import { $, onRender, t, toast } from '../core/store.js';
 
+/* =====================================================================
+   MAINTAINER AUDIO CONFIG (Quick Finalization Switches)
+   - SHOW_SOUND_PICKER : Set to `false` to hide the topbar "🔔 开屏音效" button
+                         and lock Studio to your finalized splash sound below.
+   - BUNDLED_AUDIO_URL : Optional static file under frontend/audio/, e.g.
+                         '/static/audio/splash_meow.ogg'. Leave '' to use preset.
+   - DEFAULT_SOUND_MODE: Built-in zero-dependency preset when no audio file is set:
+                         'nekobell' | 'kitten' | 'chirp' | 'off'
+   ===================================================================== */
+const SHOW_SOUND_PICKER = true;
+const BUNDLED_AUDIO_URL = '';
+const DEFAULT_SOUND_MODE = 'nekobell';
+
 const STORAGE_MODE_KEY = 'hello_3dneko_splash_sound_mode';
 const STORAGE_AUDIO_KEY = 'hello_3dneko_splash_custom_audio';
 const STORAGE_NAME_KEY = 'hello_3dneko_splash_custom_name';
@@ -15,9 +28,10 @@ let _reverbNode = null;
 let _glottalWave = null;
 let _noiseBuffer = null;
 let _activeNodes = [];
+let _bundledAudioEl = null;
 let _customAudioEl = null;
 let _customObjectUrl = null;
-let _soundMode = 'nekobell';
+let _soundMode = DEFAULT_SOUND_MODE;
 let _customName = '';
 
 function clearTimers() {
@@ -32,6 +46,12 @@ function schedule(fn, ms) {
 }
 
 function loadSavedSoundPrefs() {
+  if (BUNDLED_AUDIO_URL) {
+    _bundledAudioEl = new Audio(BUNDLED_AUDIO_URL);
+  }
+  _soundMode = DEFAULT_SOUND_MODE;
+  if (!SHOW_SOUND_PICKER) return;
+
   try {
     const savedMode = localStorage.getItem(STORAGE_MODE_KEY);
     const savedData = localStorage.getItem(STORAGE_AUDIO_KEY);
@@ -41,10 +61,10 @@ function loadSavedSoundPrefs() {
       _customName = savedName || 'custom-audio';
     }
     if (savedMode && VALID_MODES.has(savedMode)) {
-      _soundMode = savedMode === 'custom' && !_customAudioEl ? 'nekobell' : savedMode;
+      _soundMode = savedMode === 'custom' && !_customAudioEl ? DEFAULT_SOUND_MODE : savedMode;
     }
   } catch {
-    _soundMode = 'nekobell';
+    _soundMode = DEFAULT_SOUND_MODE;
   }
 }
 
@@ -111,12 +131,13 @@ function stopActiveSound() {
     try { n.disconnect(); } catch {}
   });
   _activeNodes = [];
-  if (_customAudioEl) {
+  [_customAudioEl, _bundledAudioEl].forEach((el) => {
+    if (!el) return;
     try {
-      _customAudioEl.pause();
-      _customAudioEl.currentTime = 0;
+      el.pause();
+      el.currentTime = 0;
     } catch {}
-  }
+  });
 }
 
 function synthesizeSplashSound(ctx, mode) {
@@ -276,10 +297,19 @@ export function playSplashSound(modeOverride) {
   if (mode === 'off') return;
   stopActiveSound();
 
+  // Priority 1: Locally imported preview audio (when picker is enabled and selected)
   if (mode === 'custom' && _customAudioEl) {
     _customAudioEl.currentTime = 0;
     _customAudioEl.volume = 0.68;
     _customAudioEl.play().catch(() => {});
+    return;
+  }
+
+  // Priority 2: Permanent maintainer-bundled audio under frontend/audio/
+  if (!modeOverride && _bundledAudioEl) {
+    _bundledAudioEl.currentTime = 0;
+    _bundledAudioEl.volume = 0.68;
+    _bundledAudioEl.play().catch(() => {});
     return;
   }
 
@@ -409,16 +439,23 @@ function clearCustomAudio() {
     localStorage.removeItem(STORAGE_AUDIO_KEY);
     localStorage.removeItem(STORAGE_NAME_KEY);
   } catch {}
-  saveSoundMode('nekobell');
+  saveSoundMode(DEFAULT_SOUND_MODE);
 }
 
 export function initSplash() {
   loadSavedSoundPrefs();
-  syncSoundUI();
 
   const toggleBtn = $('ob-btn-splash-sound');
   const pop = $('splash-sound-popover');
   const fileInput = $('splash-snd-file');
+
+  if (!SHOW_SOUND_PICKER) {
+    toggleBtn?.classList.add('hidden');
+    pop?.classList.add('hidden');
+    return;
+  }
+
+  syncSoundUI();
 
   toggleBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
