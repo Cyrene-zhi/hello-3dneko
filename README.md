@@ -1,16 +1,20 @@
-# Hello 3DNeko (`hello-3dneko`) · v0.2.0 · BY GuanXuanCS
+# Hello 3DNeko (`hello-3dneko`) · v0.2.1 · BY GuanXuanCS
 
 > **公益开源项目 · 招募社区公益开发者 (Non-Profit Public-Interest Open Source · BY GuanXuanCS)**  
 > Hello 3DNeko 是一个面向独立创作者、学生与 3D 爱好者的**非营利公益开源项目**，完全免费、离线可用、零平台锁定。  
 > 我们已将当前研发劳动拆分为边界清晰、1 PR 可独立交付的公益认领任务——欢迎前端、Python、MCP/Agent、跨平台测试及 Blender 几何算法方向的同好一起共建！  
 > 👉 **[贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)** ｜ **[公益开发者可认领 PR 任务清单 (COMMUNITY_TASKS.md)](COMMUNITY_TASKS.md)** ｜ **[125 项图形学与 AI 3D 术语表](docs/GRAPHICS_AND_3D_GLOSSARY.md)**
 
-> **2026-12-07 更新亮点**：
-> - **Hello 3DNeko Studio 全生命周期节点化工作台升级（`python run_pipeline.py studio --open`）**：全界面小框框模块化分区 + 默认首屏交互式 **节点画布（Node Graph：`N1` 术语与简报 → `N2` 2D 三视图 → `N3` AI 3D 建模 → `N4` 无头 Blender 实拍与拓扑 → `N5` 视觉打点与 MCP 协同 → `N6` 审核门与交付）**，支持自由拖拽排布并持久化、滚轮缩放平移、端口自定义连线、运行中发光流动连线，以及「经典 3 步 / 全流程 5 步」一键切换（零第三方前端构建、零 CDN、离线可用、中英双语 + 深浅双主题）。
-> - **内置 2D 三视图制造工坊**：支持本地上传/拖入三视图 PNG 自动切出 3 张 1024×1024 纯白底方图并进行纯白底/视图数/头脚对齐体检，也支持 BYOA 派发当前 Agent 或 BYOK 图像接口生成；可直接插图钉修改并一键送入 AI 3D 建模。
-> - **开放 AI 3D 建模 API 与统一实时任务监控**：新增开放 Provider 适配器（Hyper3D Rodin CLI 与自定义 HTTP 3D 接口，可对接 Meshy / Tripo / 本地 Hunyuan3D / Trellis），提交即落盘 `external_id` 支持断线幂等恢复拉取（零重复扣费）；右栏升级为统一任务进度卡 + MCP 实时活动时间线 + 人工派发暂停开关（Dispatch Hold）与付费熔断器护栏。
-> - **内置 125 项图形学与 AI 3D 建模术语知识库（快捷键 `K`）**：完整收录 101 项视觉渲染术语 + 24 项 3D 拓扑/管线工艺术语（[docs/GRAPHICS_AND_3D_GLOSSARY.md](docs/GRAPHICS_AND_3D_GLOSSARY.md)），支持按画面感受（如“塑料”“闪烁”“穿模”）搜索并一键插入 Prompt / 图钉工单，同时向外部 Agent 暴露 `studio_search_glossary` 等 **17 个 MCP JSON-RPC 2.0 工具**。
-> - **社区共建与离线 CI 落地**：合入 **PR #19**（GLB 回读几何与翻边误差审计）、**PR #20**（Linux 无头 Blender 降噪与 CLI 引号修复，感谢 `@sanda-tt`）、**PR #21**（Studio MCP 工具集与工单生命周期扩展，感谢 `@Lynays`）、**PR #22–#26**（GitHub Actions Python 3.10/3.12 离线 CI、`uv-bake --repair-uv-exchange` 与 `cloth-audit` CLI 接入、`studio_server` 模块化拆分与 CLI 命令参考归档）。
+> **2026-12-08 · v0.2.1 更新亮点与社区致谢**：
+> - **9 大已打通能力全部升级为「Skill 驱动修复节点」**：在 Studio 节点画布中点击 **`+ 能力节点 (Skill)`** 即可一键拖入并自动连线 **资产分诊 (`S-TRI`)、闭环四边面重拓扑 (`S-RET`)、视觉假腿袋外科切除 (`S-CUL`)、UV 烘焙与重叠清零 (`S-UVB`)、UV 高清重绘反投 (`S-RTX`)、二次元头发重建 (`S-HAR`)、服装绑定与多层审计 (`S-CLT`)、硬表面 GRE 精修 (`S-GRE`)、SpringBone 物理骨 & GLB 审计 (`S-VRM`)**；支持在画布内直接预览对应 `SKILL.md` / `references/*.md` 原文，并一键派发给选定模型（Claude Code / Codex / Gemini / 自定义 Agent / MCP）先读 Skill 再按 SOP 修复模型；同步新增 `studio_list_skill_nodes` 与 `studio_read_skill_node`（共 **19 个 MCP JSON-RPC 2.0 工具**）。
+> - **多厂商 AI 3D 建模 API + 本机 BYOK 密钥库**：原生内置 **5 大纯标准库 BYOK 3D 建模通道**——**腾讯混元 3D (`hunyuan3d`，TC3-HMAC-SHA256 签名，Pro/Rapid)**、**Tripo3D OpenAPI v3 (`tripo3d`)**、**Meshy OpenAPI v2 (`meshy`)**、**Hyper3D Rodin CLI (`rodin_cli`)** 与 **自建/开放 HTTP 3D (`generic_http`)**，支持在 Studio 界面直接填写并仅保存在本机工作区 `.studio_secrets.json`（脱敏显示、绝不回显明文、绝不入库）。
+> - **社区重大共建与致谢**：
+>   - 特别感谢 **`@Lynays`** 贡献 **PR #27**（将 Studio 彻底重构为 1:1 模块化零构建 `frontend/` 架构并修复多项样式/状态缺陷）与 **PR #29**（五幕电影级 `Hello Neko` 开屏动画、离线 OFL Orbitron 字体与自定义猫铃铛音效）！
+>   - 特别感谢 **`@Cyrene-zhi`** 贡献 **PR #28**（完成社区 Task-01 / Closes #5：自定义管线阶段创建、重命名编辑、空阶段安全删除与并发锁加固）！
+>   - 同样感谢一路共建的社区伙伴 **`@stoneforcolor-netizen`**（PR #22–#26）与 **`@sanda-tt`**（PR #2/#3/#20）！
+>
+> **v0.2.0 基础底座**：
+> - **Hello 3DNeko Studio 全生命周期节点化工作台（`python run_pipeline.py studio --open`）**：默认首屏交互式节点画布（`N1`–`N6` 自由拖拽、滚轮缩放平移、端口自由连线、「经典 3 步 / 全流程 5 步」切换、零构建离线可用、中英双语 + 深浅双主题）、内置 **2D 三视图制造工坊** 与 **125 项图形学及 AI 3D 术语知识库（快捷键 `K`）**。
 
 **确定性 3D 质检自愈闭环引擎 + 供外部多模态 Agent（Antigravity / Codex / Claude Code）编排的跨品类 3D 角色、服装、头发与硬表面几何开源工具链**。通过跨进程无头 Blender 调度与可选 MIT/GPL 隔离外核，将 **逐件全息体检与能力探测 (`triage`)**、**多件配额分摊与闭环自动重拓扑 (`retopo`)**、**共享图集自主 UV 与 PBR/AO 烘焙 (`uv-bake` / `pack-glb`)**、**多视角高清贴图安全反投 (`uv-hd-retex`)**、**二次元头发工艺与控制点四边面重构 (`hair-craft` / `hair-rebuild`)**、**确定性几何平面/多平面关系/特征保护去噪与独立 QA 回滚 (`gre` P0–P5)**、**服装拟合与谐波权重修复 (`cloth-rig`)**、**视觉标红预览智能删面 (`visual-cull` / `surgeon`)** 与 **标签化跨任务经验回读 (`knowledge_recall`)** 串联为可审计、可回滚、可复现的工程底座。
 

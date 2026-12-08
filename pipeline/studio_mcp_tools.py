@@ -890,7 +890,8 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
     {
         "name": "studio_start_3d_generation",
         "description": (
-            "Dry-run or launch an idempotent BYOK AI 3D modeling job (Rodin CLI or open HTTP 3D API), "
+            "Dry-run or launch an idempotent BYOK AI 3D modeling job "
+            "(Tencent Hunyuan3D, Tripo3D v3, Meshy v2, Hyper3D Rodin CLI, or open HTTP 3D API), "
             "persisting external_id before polling and streaming progress to Studio Monitor."
         ),
         "inputSchema": {
@@ -902,15 +903,15 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
                 },
                 "provider": {
                     "type": "string",
-                    "enum": ["rodin_cli", "generic_http"],
-                    "default": "rodin_cli",
+                    "enum": ["hunyuan3d", "tripo3d", "meshy", "rodin_cli", "generic_http"],
+                    "default": "hunyuan3d",
                     "description": "AI 3D modeling provider adapter.",
                 },
                 "action": {
                     "type": "string",
-                    "enum": ["generate", "bang", "rigging"],
+                    "enum": ["generate", "rapid", "bang", "rigging"],
                     "default": "generate",
-                    "description": "Modeling action to execute.",
+                    "description": "Modeling action to execute ('generate', 'rapid' for Hunyuan3D Rapid, or 'bang'/'rigging' for Rodin).",
                 },
                 "images": {
                     "type": "array",
@@ -944,6 +945,45 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
                     "type": "boolean",
                     "default": False,
                     "description": "Wait until download finishes (true) or track asynchronously in Studio Monitor (false).",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "studio_list_skill_nodes",
+        "description": (
+            "List all built-in Hello 3DNeko Skill-driven repair capability nodes "
+            "(triage, retopo, visual surgical cull, UV bake/overlap repair, HD UV retexture "
+            "reprojection, hair rebuild, cloth rig/audit, hard-surface GRE, SpringBone/GLB QA) "
+            "together with their bound SKILL.md runbooks and CLI templates."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "studio_read_skill_node",
+        "description": (
+            "Read the authoritative SKILL.md and reference SOP Markdown documents for a specific "
+            "Studio repair capability node so the Agent can follow the exact SOP before repairing a 3D model."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["skill_id"],
+            "properties": {
+                "skill_id": {
+                    "type": "string",
+                    "description": "Skill capability node ID (from studio_list_skill_nodes, e.g. 'skill_uv_hd_retex').",
+                },
+                "max_chars": {
+                    "type": "integer",
+                    "minimum": 1000,
+                    "maximum": 64000,
+                    "default": 18000,
+                    "description": "Maximum total Markdown characters to return.",
                 },
             },
             "additionalProperties": False,
@@ -1213,6 +1253,19 @@ def _tool_start_3d_generation(manager: Any, args: dict[str, Any]) -> Any:
     )
 
 
+def _tool_list_skill_nodes(manager: Any, _args: dict[str, Any]) -> dict[str, Any]:
+    return {"skills": manager.list_skill_nodes()}
+
+
+def _tool_read_skill_node(manager: Any, args: dict[str, Any]) -> dict[str, Any]:
+    skill_id = _require_str(args, "skill_id")
+    raw_max = args.get("max_chars", 18000)
+    if isinstance(raw_max, bool) or not isinstance(raw_max, int):
+        raise MCPInvalidParamsError("Parameter 'max_chars' must be an integer")
+    max_chars = max(1000, min(raw_max, 64000))
+    return manager.read_skill_node(skill_id, max_chars=max_chars)
+
+
 TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_get_state": _tool_get_state,
     "studio_list_tickets": _tool_list_tickets,
@@ -1231,6 +1284,8 @@ TOOL_HANDLERS: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "studio_list_mcp_activity": _tool_list_mcp_activity,
     "studio_register_turnaround": _tool_register_turnaround,
     "studio_start_3d_generation": _tool_start_3d_generation,
+    "studio_list_skill_nodes": _tool_list_skill_nodes,
+    "studio_read_skill_node": _tool_read_skill_node,
 }
 
 

@@ -49,9 +49,11 @@ export const StudioAPI = {
   ingestTurnaround: (payload) => post('/api/turnaround/ingest', payload),
   generateTurnaround: (payload) => post('/api/turnaround/generate', payload),
 
-  // AI 3D modeling providers
+  // AI 3D modeling providers & local BYOK credentials
   startModelingJob: (payload) => post('/api/modeling/generate', payload),
   resumeModelingJob: (jobId) => post(`/api/modeling/jobs/${encodeURIComponent(jobId)}/resume`, {}),
+  getCredentials: () => api('/api/credentials'),
+  saveCredentials: (payload) => post('/api/credentials', payload),
 
   // Visual pin tickets
   createTicket: (payload) => post('/api/tickets', payload),
@@ -67,8 +69,11 @@ export const StudioAPI = {
   setMcpHold: (hold) => post('/api/mcp/hold', { hold: Boolean(hold) }),
   resetCircuitBreaker: () => post('/api/circuit-breaker/reset', {}),
 
-  // Node graph layout persistence
+  // Node graph layout persistence & Skill-driven repair nodes
   saveGraphLayout: (layout) => post('/api/graph/layout', layout),
+  listSkills: () => api('/api/skills'),
+  readSkill: (skillId) => api(`/api/skills/${encodeURIComponent(skillId)}`),
+  dispatchSkillRepair: (payload) => post('/api/skills/dispatch', payload),
 
   // Built-in 125+ graphics & 3D glossary
   searchGlossary: (params) => api(`/api/glossary?${params.toString()}`),

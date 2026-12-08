@@ -44,6 +44,8 @@ EXPECTED_MCP_TOOLS = frozenset(
         "studio_list_mcp_activity",
         "studio_register_turnaround",
         "studio_start_3d_generation",
+        "studio_list_skill_nodes",
+        "studio_read_skill_node",
     }
 )
 

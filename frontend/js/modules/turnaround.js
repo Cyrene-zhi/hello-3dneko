@@ -46,6 +46,42 @@ function renderTurnaround(S, st) {
     taCard.classList.toggle('hidden', !showTa);
   }
 
+  // Show inline BYOK Image API key panel when BYOK Image API channel is selected
+  const chSel = $('ta-channel');
+  const taKeyPanel = $('ta-key-panel');
+  if (chSel && taKeyPanel) {
+    const showKey = chSel.value === 'openai_compat';
+    taKeyPanel.classList.toggle('hidden', !showKey);
+    const imgCred = (S.credentials_summary && S.credentials_summary.image_2d) || {};
+    const keyInfo = imgCred.HELLO_3DNEKO_IMAGE_API_KEY || {};
+    const baseInfo = imgCred.HELLO_3DNEKO_IMAGE_API_BASE || {};
+    const badge = $('ta-key-badge');
+    if (badge) {
+      badge.textContent = keyInfo.set ? (isEn ? `Key ${keyInfo.masked}` : `已配 ${keyInfo.masked}`) : (isEn ? 'Set Key' : '待配密钥');
+      badge.className = `badge mono ${keyInfo.set ? 'badge-ok' : 'badge-warn'}`;
+    }
+    const titleEl = $('t-ta-key-title');
+    if (titleEl) titleEl.textContent = isEn ? 'Image API Key (Local Only)' : '图像 API 密钥（仅存本机）';
+    const baseEl = $('ta-api-base');
+    if (baseEl && !baseEl.dataset.touched && baseInfo.value && !baseEl.value) {
+      baseEl.value = baseInfo.value;
+    }
+    if (baseEl) baseEl.placeholder = isEn ? 'Base URL (OpenAI-compatible endpoint, blank = default)' : 'Base URL（OpenAI 兼容地址，留空走默认）';
+    const keyEl = $('ta-api-key');
+    if (keyEl) {
+      keyEl.placeholder = keyInfo.set
+        ? (isEn ? `Saved (${keyInfo.masked}) — leave blank to keep` : `已保存 (${keyInfo.masked})，留空保持不变`)
+        : (isEn ? 'Paste Image API Key (sk-...)' : '粘贴图像 API Key (sk-...)');
+    }
+    const clrBtn = $('btn-ta-key-clear');
+    if (clrBtn) {
+      clrBtn.textContent = isEn ? 'Clear' : '清除';
+      clrBtn.classList.toggle('hidden', !keyInfo.set && !baseInfo.set);
+    }
+    const saveBtn = $('btn-ta-key-save');
+    if (saveBtn) saveBtn.textContent = isEn ? 'Save Key' : '保存密钥';
+  }
+
   const panel = $('panel-turnaround2d');
   if (!panel) return;
   panel.classList.toggle('hidden', ui.mode !== 'turnaround2d');
@@ -251,6 +287,34 @@ export function initTurnaround() {
       await StudioAPI.selectStage('s1_gen');
     }
     StudioApp.loadTurnaroundIntoModeling?.(paths, bundle.brief || '');
+  });
+
+  $('ta-channel')?.addEventListener('change', () => renderTurnaround(ui.serverState, getStage()));
+  $('ta-api-base')?.addEventListener('input', (e) => { e.target.dataset.touched = '1'; });
+  $('btn-ta-key-save')?.addEventListener('click', async () => {
+    try {
+      await StudioAPI.saveCredentials({
+        provider: 'image_2d',
+        values: {
+          HELLO_3DNEKO_IMAGE_API_BASE: ($('ta-api-base')?.value || '').trim(),
+          HELLO_3DNEKO_IMAGE_API_KEY: ($('ta-api-key')?.value || '').trim(),
+        },
+      });
+      if ($('ta-api-key')) $('ta-api-key').value = '';
+      toast(ui.lang === 'en' ? 'Saved 2D Image API key locally' : '已保存 2D 图像 API 密钥（仅存本机）');
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+  $('btn-ta-key-clear')?.addEventListener('click', async () => {
+    try {
+      await StudioAPI.saveCredentials({ provider: 'image_2d', clear: true });
+      if ($('ta-api-base')) { $('ta-api-base').value = ''; delete $('ta-api-base').dataset.touched; }
+      if ($('ta-api-key')) $('ta-api-key').value = '';
+      toast(ui.lang === 'en' ? 'Cleared 2D Image API key' : '已清除 2D 图像 API 密钥');
+    } catch (err) {
+      toast(err.message, true);
+    }
   });
 
   onSSE('turnaround_ready', () => StudioApp.setMode('turnaround2d'));

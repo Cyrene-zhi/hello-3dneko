@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from pipeline.asset_triage import triage_asset
-from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT, now_iso, require_blender
+from pipeline.config import DEFAULT_BLENDER_EXE, DEFAULT_HYPER3D_CMD, REPO_ROOT, now_iso, require_blender
 from pipeline.guards import CircuitBreaker, PaidCallGuardError, redact_secrets
 from pipeline.modeling_providers import (
     ModelingRequest,
@@ -45,6 +45,11 @@ from pipeline.studio_agents import (
     ping_agent as _ping_agent,
 )
 from pipeline.studio_http import SAFE_NAME_RE, UI_HTML_PATH, make_handler as _make_handler
+from pipeline.studio_skills import (
+    build_skill_repair_instruction,
+    list_skill_nodes,
+    read_skill_document,
+)
 from pipeline.studio_jobs import (
     ALLOWED_ASSET_SUFFIXES as ALLOWED_ASSET_SUFFIXES,
     ALLOWED_PYMESHLAB_OPERATIONS as ALLOWED_PYMESHLAB_OPERATIONS,
@@ -282,6 +287,8 @@ class StudioStateManager(StudioJobs):
         (self.workspace_dir / "renders").mkdir(parents=True, exist_ok=True)
         self.state_file = self.workspace_dir / "studio_state.json"
         self.jobs_file = self.workspace_dir / "studio_jobs.json"
+        self.secrets_file = self.workspace_dir / ".studio_secrets.json"
+        self._vault_keys: set[str] = set()
         self.breaker = CircuitBreaker(self.workspace_dir / ".circuit_breaker.json")
         self.blender_exe = blender_exe
 
@@ -315,6 +322,7 @@ class StudioStateManager(StudioJobs):
         self.last_handshake: dict[str, Any] | None = None
         self.blender_info: dict[str, Any] = self._initial_blender_status()
 
+        self._load_workspace_secrets()
         self._load_persisted()
         self._load_persisted_jobs()
         self.add_log("BOOT", "Hello 3DNeko Studio 后端已启动（零第三方 Web 依赖 · MIT/GPL 跨进程隔离）")
@@ -583,6 +591,8 @@ class StudioStateManager(StudioJobs):
                     "accent": accent,
                     "endpoint": str(item.get("endpoint") or "").strip()[:160],
                     "note": str(item.get("note") or "").strip()[:160],
+                    "skill_id": str(item.get("skill_id") or "").strip()[:48],
+                    "cli_template": str(item.get("cli_template") or "").strip()[:200],
                 })
             base["custom_nodes"] = cleaned_cnodes
 
@@ -767,7 +777,9 @@ class StudioStateManager(StudioJobs):
                 "agents": copy.deepcopy(agents),
                 "stages": copy.deepcopy(self.stages),
                 "turnaround_presets": copy.deepcopy(TURNAROUND_POSE_PRESETS),
-                "modeling_providers": probe_modeling_providers(),
+                "modeling_providers": self.list_modeling_providers(),
+                "credentials_summary": self.get_credentials_summary(),
+                "skill_nodes": self.list_skill_nodes(),
                 "logs": copy.deepcopy(self.logs[:60]),
                 "mcp_queue_len": len(self.mcp_queue),
                 "mcp_dispatch_hold": self.mcp_dispatch_hold,
@@ -1532,6 +1544,68 @@ class StudioStateManager(StudioJobs):
             "items": matched,
         }
 
+    def list_skill_nodes(self) -> list[dict[str, Any]]:
+        return list_skill_nodes()
+
+    def read_skill_node(self, skill_id: str, *, max_chars: int = 18000) -> dict[str, Any]:
+        doc_bundle = read_skill_document(skill_id, max_chars=max_chars)
+        with self._lock:
+            st = self.stages.get(self.active_stage) or next(iter(self.stages.values()))
+            asset_path = str(st.get("asset_path") or "").strip()
+        preview = build_skill_repair_instruction(
+            skill_id,
+            asset_path=asset_path,
+            out_dir=f"outputs/{skill_id}",
+            inline_excerpt_chars=1600,
+        )
+        return {
+            **doc_bundle,
+            "cli_example": preview["cli_example"],
+            "skill_files": preview["skill_files"],
+            "repair_prompt_preview": preview["instruction"],
+        }
+
+    def dispatch_skill_repair(
+        self,
+        skill_id: str,
+        *,
+        stage_id: str | None = None,
+        agent_id: str | None = None,
+        asset_path: str = "",
+        instruction: str = "",
+        mode: str = "dry_run",
+    ) -> dict[str, Any]:
+        with self._lock:
+            target_stage = stage_id or self.active_stage
+            if target_stage not in self.stages:
+                raise StageEditError("stageNotFound")
+            st = self.stages[target_stage]
+            resolved_asset = str(asset_path or "").strip() or str(st.get("asset_path") or "").strip()
+
+        pack = build_skill_repair_instruction(
+            skill_id,
+            asset_path=resolved_asset,
+            out_dir=f"outputs/{skill_id}",
+            custom_note=instruction,
+        )
+        res = self.dispatch_to_agent(
+            stage_id=target_stage,
+            agent_id=agent_id,
+            instruction=pack["instruction"],
+            mode=mode,
+        )
+        skill_info = pack["skill"]
+        self.add_log(
+            "SKILL",
+            f"已触发能力节点 [{skill_info['code']}] {skill_info['name_zh']} ({mode})，已强制挂载 Skill：{', '.join(pack['skill_files'])}",
+        )
+        return {
+            **res,
+            "skill": skill_info,
+            "skill_files": pack["skill_files"],
+            "cli_example": pack["cli_example"],
+        }
+
     # --- Real BYOA Agent Dispatcher ---
     def build_task_pack(self, stage_id: str, instruction: str = "") -> tuple[str, dict[str, Any]]:
         with self._lock:
@@ -1759,11 +1833,137 @@ class StudioStateManager(StudioJobs):
     def _read_retopo_progress(self, work_dir: Path, max_iters: int) -> dict[str, Any]:
         return inspect_retopo_progress(work_dir, max_iters)
 
+    _CREDENTIAL_FIELDS: dict[str, tuple[str, ...]] = {
+        "hunyuan3d": ("TENCENTCLOUD_SECRET_ID", "TENCENTCLOUD_SECRET_KEY", "HUNYUAN3D_REGION", "HUNYUAN3D_ENDPOINT"),
+        "tripo3d": ("TRIPO3D_API_KEY", "TRIPO3D_MODEL", "TRIPO3D_API_BASE"),
+        "meshy": ("MESHY_API_KEY", "MESHY_AI_MODEL", "MESHY_API_BASE"),
+        "rodin_cli": ("HELLO_3DNEKO_HYPER3D_CMD",),
+        "generic_http": ("HELLO_3DNEKO_3D_SUBMIT_URL", "HELLO_3DNEKO_3D_POLL_URL", "HELLO_3DNEKO_3D_API_KEY"),
+        "image_2d": ("HELLO_3DNEKO_IMAGE_API_BASE", "HELLO_3DNEKO_IMAGE_API_KEY"),
+    }
+    _SECRET_KEYS: frozenset[str] = frozenset(
+        {
+            "TENCENTCLOUD_SECRET_ID",
+            "TENCENTCLOUD_SECRET_KEY",
+            "TRIPO3D_API_KEY",
+            "MESHY_API_KEY",
+            "HELLO_3DNEKO_3D_API_KEY",
+            "HELLO_3DNEKO_IMAGE_API_KEY",
+        }
+    )
+
+    @staticmethod
+    def _mask_secret(val: str) -> str:
+        s = str(val or "").strip()
+        if not s:
+            return ""
+        if len(s) >= 8:
+            return f"••••{s[-4:]}"
+        return "••••"
+
+    def _read_secrets_dict(self) -> dict[str, str]:
+        if not self.secrets_file.is_file():
+            return {}
+        try:
+            raw = json.loads(self.secrets_file.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        allowed = {k for fields in self._CREDENTIAL_FIELDS.values() for k in fields}
+        return {str(k): str(v).strip() for k, v in raw.items() if str(k) in allowed and str(v or "").strip()}
+
+    def _write_secrets_dict(self, data: dict[str, str]) -> None:
+        tmp = self.secrets_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.secrets_file)
+        if os.name != "nt":
+            try:
+                os.chmod(self.secrets_file, 0o600)
+            except OSError:
+                pass
+
+    def _load_workspace_secrets(self) -> None:
+        saved = self._read_secrets_dict()
+        for k, v in saved.items():
+            if v and not os.environ.get(k, "").strip():
+                os.environ[k] = v
+                self._vault_keys.add(k)
+
+    def get_credentials_summary(self) -> dict[str, dict[str, dict[str, Any]]]:
+        summary: dict[str, dict[str, dict[str, Any]]] = {}
+        for prov, fields in self._CREDENTIAL_FIELDS.items():
+            p_map: dict[str, dict[str, Any]] = {}
+            for key in fields:
+                val = os.environ.get(key, "").strip()
+                if key in self._SECRET_KEYS:
+                    p_map[key] = {"set": bool(val), "masked": self._mask_secret(val), "secret": True}
+                else:
+                    p_map[key] = {"set": bool(val), "value": val, "secret": False}
+            summary[prov] = p_map
+        return summary
+
+    def save_provider_credentials(
+        self,
+        *,
+        provider: str,
+        values: dict[str, Any] | None = None,
+        clear: bool = False,
+    ) -> dict[str, Any]:
+        pid = str(provider or "").strip().lower()
+        if pid not in self._CREDENTIAL_FIELDS:
+            raise ValueError(f"Unsupported credentials provider: {provider}")
+        allowed_fields = self._CREDENTIAL_FIELDS[pid]
+        with self._lock:
+            saved = self._read_secrets_dict()
+            if clear:
+                for key in allowed_fields:
+                    saved.pop(key, None)
+                    os.environ.pop(key, None)
+                    self._vault_keys.discard(key)
+            else:
+                incoming = values if isinstance(values, dict) else {}
+                for key in allowed_fields:
+                    if key not in incoming:
+                        continue
+                    raw_val = str(incoming.get(key) or "").strip()
+                    if key in self._SECRET_KEYS:
+                        # Keep existing secret untouched if user left password box blank while editing region/model
+                        if raw_val:
+                            saved[key] = raw_val
+                            os.environ[key] = raw_val
+                            self._vault_keys.add(key)
+                    else:
+                        if raw_val:
+                            saved[key] = raw_val
+                            os.environ[key] = raw_val
+                            self._vault_keys.add(key)
+                        else:
+                            saved.pop(key, None)
+                            if key in self._vault_keys:
+                                os.environ.pop(key, None)
+                                self._vault_keys.discard(key)
+            self._write_secrets_dict(saved)
+        self.add_log(
+            "BYOK",
+            f"已清除 {pid} 本机凭据配置" if clear else f"已更新 {pid} 本机凭据配置（脱敏隔离保存于工作区）",
+        )
+        snap = self.snapshot_state()
+        self.broadcast("state", snap)
+        return {
+            "provider": pid,
+            "cleared": clear,
+            "credentials": snap["credentials_summary"],
+            "providers": snap["modeling_providers"],
+        }
+
     def _get_modeling_provider(self, provider_id: str):
-        return get_modeling_provider(provider_id)
+        cmd = os.environ.get("HELLO_3DNEKO_HYPER3D_CMD", "").strip() or DEFAULT_HYPER3D_CMD
+        return get_modeling_provider(provider_id, hyper3d_cmd=cmd)
 
     def list_modeling_providers(self) -> list[dict[str, Any]]:
-        return probe_modeling_providers()
+        cmd = os.environ.get("HELLO_3DNEKO_HYPER3D_CMD", "").strip() or DEFAULT_HYPER3D_CMD
+        return probe_modeling_providers(hyper3d_cmd=cmd)
 
     def _poll_and_finalize_modeling(
         self,

@@ -5,7 +5,8 @@
       <span id="ng-bar-hint" style="font-size:12px;color:var(--fg-secondary)">拖/点端口自由连线 · 双击连线断开 · 随时新增节点与接入点</span>
     </div>
     <div class="row" style="gap:5px;flex-wrap:wrap">
-      <button id="btn-ng-add-node" type="button" class="btn btn-primary" style="padding:3px 9px;font-size:11px">+ 新增节点</button>
+      <button id="btn-ng-add-skill" type="button" class="btn btn-primary" style="padding:3px 9px;font-size:11px">+ 能力节点 (Skill)</button>
+      <button id="btn-ng-add-node" type="button" class="btn" style="padding:3px 9px;font-size:11px">+ 自由节点</button>
       <button id="btn-ng-add-port" type="button" class="btn" style="padding:3px 8px;font-size:11px">+ 接入点</button>
       <button id="btn-ng-del-edge" type="button" class="btn btn-danger hidden" style="padding:3px 8px;font-size:11px">断开连线</button>
       <span id="ng-zoom-label" class="badge mono" style="font-size:11px">100%</span>
@@ -101,6 +102,60 @@
       </div>
       <div class="row" style="justify-content:flex-end;gap:6px;margin-top:2px">
         <button id="btn-ng-pf-submit" type="button" class="btn btn-primary" style="padding:4px 12px;font-size:11px">添加到节点</button>
+      </div>
+    </div>
+
+    <!-- Floating popover: Add Skill-Driven Repair Capability Node -->
+    <div id="ng-pop-skill" class="ng-popover ng-popover-skill hidden" role="dialog" aria-label="添加已打通 Skill 能力节点">
+      <div class="ng-pop-head">
+        <span id="ng-pop-skill-title" class="ng-pop-title">已打通能力节点（模型自动读 Skill 修复）</span>
+        <div class="row" style="gap:6px">
+          <button id="btn-ng-skill-chain" type="button" class="btn btn-primary" style="padding:2px 8px;font-size:11px">一键铺全套修复链</button>
+          <button id="btn-ng-pop-skill-close" type="button" class="ng-pop-x" title="关闭">✕</button>
+        </div>
+      </div>
+      <div id="ng-skill-subhint" class="left-field-lbl" style="font-size:11px">点击任意已打通能力立即加入画布并自动连线，点击节点即可派发选定模型先读 SKILL.md 再修复模型</div>
+      <div id="ng-skill-grid" class="ng-skill-grid"></div>
+    </div>
+
+    <!-- Floating popover: Read Skill & Dispatch Model Repair -->
+    <div id="ng-pop-skill-run" class="ng-popover ng-popover-skill hidden" role="dialog" aria-label="读 Skill 并派发模型修复">
+      <div class="ng-pop-head">
+        <div class="row" style="gap:6px;min-width:0">
+          <span id="ng-sr-code" class="frame-tag frame-tag-accent mono">S-RTX</span>
+          <span id="ng-sr-title" class="ng-pop-title">UV 高清重绘反投</span>
+        </div>
+        <button id="btn-ng-pop-sr-close" type="button" class="ng-pop-x" title="关闭">✕</button>
+      </div>
+      <div id="ng-sr-files" class="row" style="gap:5px;flex-wrap:wrap"></div>
+      <div id="ng-sr-gate" class="ng-sr-gate"></div>
+      <div class="ng-pop-grid">
+        <label class="ng-field" style="flex:2">
+          <span id="t-ng-sr-asset">目标模型路径（留空则使用当前阶段资产）</span>
+          <input id="ng-sr-asset" type="text" class="mono" placeholder="留空 = 当前阶段资产，或填本地 .glb/.blend" />
+        </label>
+        <label class="ng-field" style="flex:0 0 132px">
+          <span id="t-ng-sr-mode">执行模式</span>
+          <select id="ng-sr-mode" class="select" style="padding:5px 24px 5px 8px;font-size:11px">
+            <option value="dry_run" id="opt-sr-dry">通道校验 (零风险)</option>
+            <option value="live" id="opt-sr-live">实机读 Skill 修复</option>
+          </select>
+        </label>
+      </div>
+      <label class="ng-field">
+        <span id="t-ng-sr-note">附加修复重点（可选，自动与视觉图钉一并交给模型）</span>
+        <input id="ng-sr-note" type="text" placeholder="例：优先修复眼部模糊贴图与袖口穿模，修完重新无头渲染回传" maxlength="240" />
+      </label>
+      <details class="ng-sr-details" open>
+        <summary id="t-ng-sr-doc-summary" class="ng-sr-summary">对应 Skill 手册原文（模型执行前必读）</summary>
+        <pre id="ng-sr-doc-content" class="ng-skill-doc-viewer mono">Loading Skill...</pre>
+      </details>
+      <div class="row-between" style="gap:8px;align-items:center">
+        <span id="ng-sr-agent-lbl" class="left-field-lbl mono" style="font-size:11px">Agent: -</span>
+        <div class="row" style="gap:6px">
+          <button id="btn-ng-sr-copy" type="button" class="btn" style="padding:4px 9px;font-size:11px">复制带 Skill 任务包</button>
+          <button id="btn-ng-sr-dispatch" type="button" class="btn btn-primary" style="padding:4px 12px;font-size:11px">派发模型读 Skill 修复</button>
+        </div>
       </div>
     </div>
 

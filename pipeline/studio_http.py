@@ -158,6 +158,31 @@ def make_handler(
                 self._send_json(HTTPStatus.OK, {"providers": manager.list_modeling_providers()})
                 return
 
+            if path == "/api/credentials":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "credentials": manager.get_credentials_summary(),
+                        "providers": manager.list_modeling_providers(),
+                    },
+                )
+                return
+
+            if path == "/api/skills":
+                self._send_json(HTTPStatus.OK, {"skills": manager.list_skill_nodes()})
+                return
+
+            if path.startswith("/api/skills/"):
+                skill_id = urllib.parse.unquote(path[len("/api/skills/") :]).strip()
+                if not skill_id or "/" in skill_id:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid skill_id"})
+                    return
+                try:
+                    self._send_json(HTTPStatus.OK, manager.read_skill_node(skill_id))
+                except (KeyError, ValueError) as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                return
+
             if path == "/api/jobs":
                 qs = urllib.parse.parse_qs(parsed.query)
                 raw_limit = (qs.get("limit") or ["20"])[0]
@@ -445,6 +470,31 @@ def make_handler(
 
                 if path == "/api/circuit-breaker/reset":
                     self._send_json(HTTPStatus.OK, manager.reset_circuit_breaker())
+                    return
+
+                if path == "/api/credentials":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.save_provider_credentials(
+                            provider=str(body.get("provider", "")),
+                            values=body.get("values") if isinstance(body.get("values"), dict) else None,
+                            clear=bool(body.get("clear", False)),
+                        ),
+                    )
+                    return
+
+                if path == "/api/skills/dispatch":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        manager.dispatch_skill_repair(
+                            skill_id=str(body.get("skill_id", "")),
+                            stage_id=body.get("stage_id"),
+                            agent_id=body.get("agent_id"),
+                            asset_path=str(body.get("asset_path", "")),
+                            instruction=str(body.get("instruction", "")),
+                            mode=str(body.get("mode", "dry_run")),
+                        ),
+                    )
                     return
 
                 if path == "/api/modeling/generate":

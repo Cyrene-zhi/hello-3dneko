@@ -168,6 +168,8 @@ const PORT_KIND_COLORS = {
     panOriginY: 0,
     // Linking supports both drag-to-connect and click-to-connect from either side
     linking: null, // { nodeId, portId, dir: 'out'|'in', kind, label, isDrag, startClientX, startClientY, moved }
+    activeSkillRunId: null,
+    activeSkillDocData: null,
     hoverDropPort: null, // { nodeId, portId, dir }
     pointerWorldX: 0,
     pointerWorldY: 0,
@@ -244,6 +246,8 @@ const PORT_KIND_COLORS = {
           accent: String(n.accent || '#38bdf8'),
           endpoint: String(n.endpoint || ''),
           note: String(n.note || ''),
+          skill_id: String(n.skill_id || ''),
+          cli_template: String(n.cli_template || ''),
         }));
     }
 
@@ -385,7 +389,11 @@ const PORT_KIND_COLORS = {
         thumb: '',
         progress: modJob && modJob.progress ? modJob.progress.percent : null,
         rows: [
-          [isEn ? 'Provider' : '模型通道', (modJob && modJob.provider) || (el('mod-provider')?.value || 'rodin_cli')],
+          [isEn ? 'Provider' : '模型通道', (() => {
+            const raw = (modJob && modJob.provider) || (el('mod-provider')?.value || 'hunyuan3d');
+            const names = { hunyuan3d: 'Hunyuan3D', tripo3d: 'Tripo3D v3', meshy: 'Meshy v2', rodin_cli: 'Rodin CLI', generic_http: 'Open HTTP' };
+            return names[raw] || raw;
+          })()],
           ['External ID', (modJob && modJob.external_id) ? modJob.external_id.slice(0, 14) : '-'],
         ],
         actions: [
@@ -446,10 +454,39 @@ const PORT_KIND_COLORS = {
       },
     ];
 
+    const skillCatalog = Array.isArray(S.skill_nodes) ? S.skill_nodes : [];
+    const skillById = Object.fromEntries(skillCatalog.map((item) => [item.id, item]));
+
     const customs = state.customNodes.map((cn) => {
       const ports = getNodePorts(cn.id);
       const inLinks = state.edges.filter((e) => e.to === cn.id).length;
       const outLinks = state.edges.filter((e) => e.from === cn.id).length;
+      const sk = cn.skill_id ? skillById[cn.skill_id] : null;
+      if (sk) {
+        const docNames = (sk.skill_docs || []).map((d) => d.short_name).filter(Boolean);
+        const primaryDoc = docNames[docNames.length - 1] || 'SKILL.md';
+        return {
+          id: cn.id,
+          code: cn.code || sk.code || 'SK',
+          accent: cn.accent || sk.accent || '#5b69f5',
+          title: isEn ? (sk.name_en || cn.title) : (sk.name_zh || cn.title),
+          status: (inLinks + outLinks) > 0 ? 'done' : 'review',
+          statusText: 'SKILL',
+          isCustom: true,
+          isSkill: true,
+          skillId: sk.id,
+          endpoint: primaryDoc,
+          thumb: '',
+          rows: [
+            ['Skill', primaryDoc],
+            [isEn ? 'Mode' : '模式', isEn ? 'Agent reads Skill' : '模型读 Skill 修复'],
+          ],
+          actions: [
+            { label: isEn ? 'Run Skill Repair' : '读 Skill 修复', act: `run_skill:${cn.id}`, primary: true },
+            { label: isEn ? 'Read Skill' : '看手册', act: `view_skill:${cn.id}` },
+          ],
+        };
+      }
       return {
         id: cn.id,
         code: cn.code || 'C',
@@ -477,6 +514,14 @@ const PORT_KIND_COLORS = {
   }
 
   function handleNodeAction(act) {
+    if (act.startsWith('run_skill:') || act.startsWith('view_skill:')) {
+      const nodeId = act.split(':')[1];
+      const cn = state.customNodes.find((n) => n.id === nodeId);
+      if (cn && cn.skill_id) {
+        openSkillRepairPopover(cn.skill_id);
+      }
+      return;
+    }
     if (act.startsWith('add_port:')) {
       openPortPopover(act.slice('add_port:'.length), 'in');
       return;
@@ -875,6 +920,12 @@ const PORT_KIND_COLORS = {
       return;
     }
 
+    const isEn = app.getLang() === 'en';
+    const addSkillBtn = el('btn-ng-add-skill');
+    if (addSkillBtn) addSkillBtn.textContent = isEn ? '+ Skill Node' : '+ 能力节点 (Skill)';
+    const addFreeBtn = el('btn-ng-add-node');
+    if (addFreeBtn) addFreeBtn.textContent = isEn ? '+ Free Node' : '+ 自由节点';
+
     const esc = app.escHtml;
     const models = buildNodeModels(S, st);
     _latestModels = models;
@@ -1077,10 +1128,300 @@ const PORT_KIND_COLORS = {
     }
   }
 
-  /* --- Popovers: Add/Edit Node & Add Port --- */
+  /* --- Popovers: Add/Edit Node, Add Port & Skill Capability Nodes --- */
   function closePopovers() {
     el('ng-pop-node')?.classList.add('hidden');
     el('ng-pop-port')?.classList.add('hidden');
+    el('ng-pop-skill')?.classList.add('hidden');
+    el('ng-pop-skill-run')?.classList.add('hidden');
+  }
+
+  function mapSkillPortKind(dtype) {
+    if (dtype === 'mesh') return 'mesh';
+    if (dtype === 'image') return 'image';
+    if (dtype === 'ticket' || dtype === 'report') return 'control';
+    if (dtype === 'json') return 'json';
+    return 'any';
+  }
+
+  function spawnSkillNode(spec, opts = {}) {
+    if (!spec || !spec.id) return null;
+    const isEn = app.getLang() === 'en';
+    const existing = state.customNodes.find((n) => n.skill_id === spec.id);
+    if (existing && !opts.allowDuplicate) {
+      state.selectedId = existing.id;
+      renderGraph(app.getState(), app.getStage());
+      app.toast(isEn ? `${spec.name_en} is already on canvas` : `${spec.name_zh} 已在画布中，已为你选中`);
+      return existing.id;
+    }
+
+    const idx = typeof opts.offsetIndex === 'number' ? opts.offsetIndex : state.customNodes.length;
+    const nodeId = `sk_${spec.id.replace(/^skill_/, '')}_${Date.now().toString(36).slice(-3)}`;
+    const basePos = opts.pos || {
+      x: 40 + (idx % 3) * 320,
+      y: 660 + Math.floor(idx / 3) * 245,
+    };
+
+    state.customNodes.push({
+      id: nodeId,
+      code: spec.code || 'SK',
+      title: isEn ? (spec.name_en || spec.id) : (spec.name_zh || spec.id),
+      category: spec.category || 'skill',
+      accent: spec.accent || '#5b69f5',
+      endpoint: (spec.skill_docs && spec.skill_docs[spec.skill_docs.length - 1]?.short_name) || 'SKILL.md',
+      note: isEn ? (spec.summary_en || '') : (spec.summary_zh || ''),
+      skill_id: spec.id,
+      cli_template: spec.cli_template || '',
+    });
+    state.positions[nodeId] = basePos;
+    state.nodePorts[nodeId] = {
+      inputs: (spec.inputs || [{ id: 'in_0', label: 'Asset', dtype: 'mesh' }]).map((p) => ({
+        id: p.id,
+        label: p.label,
+        kind: mapSkillPortKind(p.dtype),
+      })),
+      outputs: (spec.outputs || [{ id: 'out_0', label: 'Repaired', dtype: 'mesh' }]).map((p) => ({
+        id: p.id,
+        label: p.label,
+        kind: mapSkillPortKind(p.dtype),
+      })),
+    };
+
+    if (opts.autoConnect !== false) {
+      const cf = Array.isArray(spec.connect_from) ? spec.connect_from : null;
+      const ct = Array.isArray(spec.connect_to) ? spec.connect_to : null;
+      const inPort = state.nodePorts[nodeId].inputs[0]?.id || 'in_0';
+      const outPort = state.nodePorts[nodeId].outputs[0]?.id || 'out_0';
+      if (cf && cf[0]) {
+        state.edges.push({
+          id: `e_sk_in_${nodeId}`,
+          from: cf[0],
+          fromPort: cf[1] || 'out_0',
+          to: nodeId,
+          toPort: inPort,
+          label: spec.code || 'SKILL',
+          loop: false,
+          custom: true,
+        });
+        state.edgesCustomized = true;
+      }
+      if (ct && ct[0]) {
+        state.edges.push({
+          id: `e_sk_out_${nodeId}`,
+          from: nodeId,
+          fromPort: outPort,
+          to: ct[0],
+          toPort: ct[1] || 'in_0',
+          label: 'QA',
+          loop: false,
+          custom: true,
+        });
+        state.edgesCustomized = true;
+      }
+    }
+
+    state.selectedId = nodeId;
+    if (!opts.deferSave) {
+      persistLayout();
+      renderGraph(app.getState(), app.getStage());
+      setTimeout(fitCanvas, 45);
+      app.toast(isEn ? `Added Skill node: ${spec.name_en}` : `已添加能力节点：${spec.name_zh}（已自动连线）`);
+    }
+    return nodeId;
+  }
+
+  function installFullRepairChain() {
+    const S = app.getState();
+    const catalog = Array.isArray(S?.skill_nodes) ? S.skill_nodes : [];
+    const chainIds = ['skill_retopo', 'skill_uv_hd_retex', 'skill_cloth_rig', 'skill_springbone_glb'];
+    let added = 0;
+    chainIds.forEach((sid, idx) => {
+      const spec = catalog.find((c) => c.id === sid);
+      if (!spec) return;
+      if (state.customNodes.some((n) => n.skill_id === sid)) return;
+      spawnSkillNode(spec, {
+        autoConnect: true,
+        deferSave: true,
+        pos: { x: 40 + idx * 315, y: 660 },
+      });
+      added += 1;
+    });
+    closePopovers();
+    persistLayout();
+    renderGraph(app.getState(), app.getStage());
+    setTimeout(fitCanvas, 60);
+    const isEn = app.getLang() === 'en';
+    app.toast(
+      added > 0
+        ? (isEn ? `Added ${added} Skill repair nodes to canvas` : `已一键铺设 ${added} 个核心 Skill 修复节点并自动连线`)
+        : (isEn ? 'All 4 core repair Skill nodes are already on canvas' : '4 个核心修复能力节点已全部在画布中'),
+    );
+  }
+
+  function openSkillCatalogPopover() {
+    closePopovers();
+    const S = app.getState();
+    const isEn = app.getLang() === 'en';
+    const catalog = Array.isArray(S?.skill_nodes) ? S.skill_nodes : [];
+    const esc = app.escHtml;
+
+    if (el('ng-pop-skill-title')) {
+      el('ng-pop-skill-title').textContent = isEn
+        ? 'Built-In Skill Repair Nodes (Agent Reads SKILL.md)'
+        : '已打通能力节点（模型自动读 Skill 修复）';
+    }
+    if (el('ng-skill-subhint')) {
+      el('ng-skill-subhint').textContent = isEn
+        ? 'Click any proven pipeline capability to drop it onto the canvas & auto-wire. Click the node to let your active Agent read its SKILL.md and repair the model.'
+        : '点击任意已打通能力立即加入画布并自动连线，点击节点即可派发选定模型先读 SKILL.md 再修复模型';
+    }
+    if (el('btn-ng-skill-chain')) {
+      el('btn-ng-skill-chain').textContent = isEn ? 'Drop Full Repair Chain' : '一键铺全套修复链';
+    }
+
+    const grid = el('ng-skill-grid');
+    if (grid) {
+      grid.innerHTML = catalog.map((sk) => {
+        const already = state.customNodes.some((n) => n.skill_id === sk.id);
+        const docName = (sk.skill_docs && sk.skill_docs[sk.skill_docs.length - 1]?.short_name) || 'SKILL.md';
+        return `
+          <button type="button" class="ng-skill-card" data-spawn-skill="${esc(sk.id)}">
+            <div class="ng-skill-card-head">
+              <div class="row" style="gap:5px;min-width:0">
+                <span class="ng-node-accent" style="background:${esc(sk.accent || '#5b69f5')}"></span>
+                <span class="frame-tag mono" style="padding:0 5px">${esc(sk.code)}</span>
+                <span class="ng-skill-card-title">${esc(isEn ? sk.name_en : sk.name_zh)}</span>
+              </div>
+              ${already ? `<span class="badge badge-ok" style="font-size:9px;padding:1px 5px">${isEn ? 'On Canvas' : '已在画布'}</span>` : ''}
+            </div>
+            <div class="ng-skill-card-desc">${esc(isEn ? sk.summary_en : sk.summary_zh)}</div>
+            <div class="ng-skill-card-foot">
+              <span class="ng-skill-pill">${esc(docName)}</span>
+              <span>${isEn ? '+ Add & Wire' : '+ 加入并连线'}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+      grid.querySelectorAll('[data-spawn-skill]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const spec = catalog.find((c) => c.id === btn.dataset.spawnSkill);
+          if (spec) {
+            closePopovers();
+            spawnSkillNode(spec, { autoConnect: true });
+          }
+        });
+      });
+    }
+    el('ng-pop-skill')?.classList.remove('hidden');
+  }
+
+  async function openSkillRepairPopover(skillId) {
+    closePopovers();
+    state.activeSkillRunId = skillId;
+    state.activeSkillDocData = null;
+
+    const S = app.getState();
+    const st = app.getStage();
+    const isEn = app.getLang() === 'en';
+    const esc = app.escHtml;
+    const catalog = Array.isArray(S?.skill_nodes) ? S.skill_nodes : [];
+    const sk = catalog.find((c) => c.id === skillId);
+    const activeAg = (S?.agents || []).find((a) => a.id === S?.active_agent);
+
+    if (el('ng-sr-code')) el('ng-sr-code').textContent = (sk && sk.code) || 'SKILL';
+    if (el('ng-sr-title')) el('ng-sr-title').textContent = sk ? (isEn ? sk.name_en : sk.name_zh) : skillId;
+    if (el('t-ng-sr-asset')) el('t-ng-sr-asset').textContent = isEn ? 'Target Asset Path (blank = active stage asset)' : '目标模型路径（留空则使用当前阶段资产）';
+    if (el('t-ng-sr-mode')) el('t-ng-sr-mode').textContent = isEn ? 'Execution Mode' : '执行模式';
+    if (el('opt-sr-dry')) el('opt-sr-dry').textContent = isEn ? 'Dry-Run Preflight' : '通道校验 (零风险)';
+    if (el('opt-sr-live')) el('opt-sr-live').textContent = isEn ? 'Live Skill Repair' : '实机读 Skill 修复';
+    if (el('t-ng-sr-note')) el('t-ng-sr-note').textContent = isEn ? 'Focus / Repair Note (optional, merged with visual pins)' : '附加修复重点（可选，自动与视觉图钉一并交给模型）';
+    if (el('t-ng-sr-doc-summary')) el('t-ng-sr-doc-summary').textContent = isEn ? 'Bound Skill Runbook (Mandatory Read for Agent)' : '对应 Skill 手册原文（模型执行前必读）';
+    if (el('btn-ng-sr-copy')) el('btn-ng-sr-copy').textContent = isEn ? 'Copy Skill Pack' : '复制带 Skill 任务包';
+    if (el('btn-ng-sr-dispatch')) el('btn-ng-sr-dispatch').textContent = isEn ? 'Dispatch Agent to Read Skill & Fix' : '派发模型读 Skill 修复';
+    if (el('ng-sr-agent-lbl')) {
+      el('ng-sr-agent-lbl').textContent = `Agent: ${activeAg ? activeAg.name : (S?.active_agent || '-')}`;
+    }
+    if (el('ng-sr-asset')) {
+      el('ng-sr-asset').value = (st && st.asset_path) ? st.asset_path : '';
+      el('ng-sr-asset').placeholder = isEn ? 'Leave blank for active stage asset, or local .glb/.blend' : '留空 = 当前阶段资产，或填本地 .glb/.blend';
+    }
+    if (el('ng-sr-note')) {
+      el('ng-sr-note').value = '';
+      el('ng-sr-note').placeholder = isEn ? 'e.g. Repaint blurry eyes & fix cuff clipping, then re-render via Blender' : '例：优先修复眼部模糊贴图与袖口穿模，修完重新无头渲染回传';
+    }
+    if (el('ng-sr-gate')) {
+      el('ng-sr-gate').textContent = sk ? `${isEn ? 'Gate: ' : '验收门禁：'}${isEn ? sk.gates_en : sk.gates_zh}` : '';
+    }
+    if (el('ng-sr-doc-content')) {
+      el('ng-sr-doc-content').textContent = isEn ? 'Loading Skill Markdown...' : '正在读取仓库 Skill 手册原文...';
+    }
+    el('ng-pop-skill-run')?.classList.remove('hidden');
+
+    try {
+      const data = await StudioAPI.readSkill(skillId);
+      if (state.activeSkillRunId !== skillId) return;
+      state.activeSkillDocData = data;
+      const filesWrap = el('ng-sr-files');
+      if (filesWrap) {
+        filesWrap.innerHTML = (data.documents || []).map((d) => (
+          `<span class="ng-skill-pill">${esc(d.rel_path)}${d.exists ? ' ✓' : ' !'}</span>`
+        )).join('');
+      }
+      const docEl = el('ng-sr-doc-content');
+      if (docEl) {
+        const merged = (data.documents || [])
+          .filter((d) => d.exists && d.content)
+          .map((d) => `=== ${d.rel_path} ===\n${d.content}`)
+          .join('\n\n');
+        docEl.textContent = merged || (isEn ? 'No Skill content found.' : '未找到 Skill 文档内容');
+      }
+    } catch (err) {
+      if (el('ng-sr-doc-content')) el('ng-sr-doc-content').textContent = String(err.message || err);
+    }
+  }
+
+  async function dispatchActiveSkillRepair() {
+    if (!state.activeSkillRunId) return;
+    const st = app.getStage();
+    const isEn = app.getLang() === 'en';
+    const mode = el('ng-sr-mode')?.value || 'dry_run';
+    const assetPath = (el('ng-sr-asset')?.value || '').trim();
+    const instruction = (el('ng-sr-note')?.value || '').trim();
+    try {
+      const res = await StudioAPI.dispatchSkillRepair({
+        skill_id: state.activeSkillRunId,
+        stage_id: st ? st.id : undefined,
+        asset_path: assetPath,
+        instruction,
+        mode,
+      });
+      closePopovers();
+      app.switchRightTab('stream');
+      const skName = res.skill ? (isEn ? res.skill.name_en : res.skill.name_zh) : state.activeSkillRunId;
+      app.toast(
+        isEn
+          ? `Dispatched [${skName}] with SKILL.md (${mode})`
+          : `已派发模型读 Skill 修复「${skName}」(${mode === 'live' ? '实机执行' : '通道校验'})`,
+      );
+    } catch (err) {
+      app.toast(err.message, true);
+    }
+  }
+
+  async function copyActiveSkillPrompt() {
+    if (!state.activeSkillRunId) return;
+    const isEn = app.getLang() === 'en';
+    try {
+      const data = state.activeSkillDocData || await StudioAPI.readSkill(state.activeSkillRunId);
+      const extra = (el('ng-sr-note')?.value || '').trim();
+      const text = extra
+        ? `${data.repair_prompt_preview || ''}\n\nAdditional Note:\n${extra}`
+        : (data.repair_prompt_preview || '');
+      await navigator.clipboard.writeText(text);
+      app.toast(isEn ? 'Copied Skill-guided repair prompt' : '已复制带完整 Skill 指南的修复任务包');
+    } catch (err) {
+      app.toast(err.message, true);
+    }
   }
 
   function nextNodeCode() {
@@ -1420,6 +1761,12 @@ const PORT_KIND_COLORS = {
     });
 
     // Toolbar buttons
+    el('btn-ng-add-skill')?.addEventListener('click', openSkillCatalogPopover);
+    el('btn-ng-pop-skill-close')?.addEventListener('click', closePopovers);
+    el('btn-ng-skill-chain')?.addEventListener('click', installFullRepairChain);
+    el('btn-ng-pop-sr-close')?.addEventListener('click', closePopovers);
+    el('btn-ng-sr-dispatch')?.addEventListener('click', dispatchActiveSkillRepair);
+    el('btn-ng-sr-copy')?.addEventListener('click', copyActiveSkillPrompt);
     el('btn-ng-add-node')?.addEventListener('click', () => openNodePopover(null));
     el('btn-ng-add-port')?.addEventListener('click', () => openPortPopover(state.selectedId, 'in'));
     el('btn-ng-del-edge')?.addEventListener('click', () => {
