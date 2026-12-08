@@ -92,7 +92,8 @@ Blender 不在 `PATH` 时，见 [路径设置和离线测试](docs/CLI_REFERENCE
 
 | 模块 / 能力 | CLI 命令 | 当前开源与验证状态 |
 | :--- | :--- | :--- |
-| **Hello 3DNeko Studio 全生命周期节点化工作台与 MCP Hub** | `studio` / `studio-mcp` | **已开源 · 已实机验证**（零第三方前端构建/CDN；含小框框分区 UI、可拖拽/连线交互式 6 节点流画布、2D 三视图上传直切与体检、开放 AI 3D 建模 Provider + 断线幂等恢复、统一任务进度与 MCP 活动监控 + Dispatch Hold、125 项术语知识库、`17` 个 MCP 工具、BYOA 与中英双语） |
+| **Hello 3DNeko Studio 全生命周期节点化工作台与 MCP Hub** | `studio` / `studio-mcp` | **已开源 · 已实机验证**（1:1 模块化零构建 `frontend/`、零外链 CDN、五幕电影级开屏与离线字体音效；含可拖拽/自由连线节点画布、**9 大 Skill 驱动修复能力节点**（内置阅读 `SKILL.md` 原文并派发模型按 SOP 修复）、**5 大原生 AI 3D 厂商 + 本机 BYOK 密钥库**、2D 三视图上传直切与体检、自定义阶段增删改、统一任务进度与 MCP 实时监控 + Dispatch Hold、125 项术语知识库、**19 个 MCP JSON-RPC 2.0 工具**、BYOA 与中英双语/深浅双主题） |
+| **Studio Skill 驱动修复能力节点库** | `N/A`（画布 `+ 能力节点 (Skill)` / `/api/skills`） | **已开源 · 已实机验证**（9 大能力：`S-TRI` 资产分诊、`S-RET` 闭环重拓扑、`S-CUL` 视觉外科切除、`S-UVB` UV 烘焙重叠清零、`S-RTX` UV 高清重绘反投、`S-HAR` 二次元头发重建、`S-CLT` 服装绑定与多层审计、`S-GRE` 硬表面精修、`S-VRM` SpringBone 物理骨 & GLB 审计；支持一键铺全套修复链、在线读 Skill 原文并直接派发给选定模型执行） |
 | **项目初始化、密钥熔断守护、逐件体检与 UV 审计** | `init` / `status` / `triage` / `inspect-uv` | **已开源 · 已实机验证**（含 `guards.py` 熔断锁、`asset_triage.py` 逐件体征与 `available_backends` 实时探测） |
 | **闭环重拓扑、多件配额分摊与防丢壳/间隙门禁** | `python run_pipeline.py retopo` | **已开源 · 已实机验证**（短路径沙盒 + 预焊接交换契约 + 小件保形兜底 + `gap_coverage_validator.py` 逐壳局部覆盖/分离间隙射线门禁；可选对接 MIT `AutoRemesher` 与 GPL 隔离 `PyMeshLab` Worker） |
 | **自主 UV 展开、交换图集修补、烘焙与 GLB 零切线修补** | `uv-bake` / `pack-glb` | **已开源 · 已实机验证**（Smart/Hybrid/Conformal 切缝、多件共享图集按通道烘焙、`--repair-uv-exchange` 保贴图零重叠修补、四项拆分法线诊断、`OPTIX->CUDA->HIP->ONEAPI->CPU` 自动回退与 `pack-glb` 二进制零切线修复） |
@@ -111,7 +112,7 @@ Blender 不在 `PATH` 时，见 [路径设置和离线测试](docs/CLI_REFERENCE
 
 ## 已验证本地参考环境配置（作者实机清单）
 
-以下为项目发起人本机完整跑通 `retopo`、`uv-bake`、`cloth-rig`、`smart_face_culler` 与全部 12 项测试的实际软件环境（均无第三方闭源 Blender 插件依赖）：
+以下为项目发起人本机完整跑通 `retopo`、`uv-bake`、`cloth-rig`、`smart_face_culler`、`studio` 与全部 **105 项离线单元测试**（GitHub Actions Python 3.10 / 3.12 CI 同步守护）的实际软件环境（均无第三方闭源 Blender 插件依赖）：
 
 | 类别 | 组件 / 型号 | 实测版本 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -151,9 +152,12 @@ Linux 和 macOS 将同一编译命令的输出文件分别设为 `blender_script
 
 ---
 
-## BYOK（用户自配 Key）与“有羊毛呢”新手提示
+## BYOK（用户自配 Key）与本机密钥库说明
 
-Hello 3DNeko 开源版严格采用 **100% BYOK（Bring Your Own Key）** 模式：本仓不托管、不代充、也不转售任何付费 AI 服务账号，所有 API 请求均由用户在本地直接配置并调用，`guards.py` 会持久化 `generation_id` 并在连续失败时自动熔断以保护用户余额。
+Hello 3DNeko 开源版严格采用 **100% BYOK（Bring Your Own Key）** 模式：本仓不托管、不代充、也不转售任何付费 AI 服务账号，所有 API 请求均由用户在本地直接配置并调用，`guards.py` 会持久化 `generation_id` / `external_id` 并在连续失败时自动熔断以保护用户余额。
+
+- **Studio 网页端内置本机密钥库（推荐）**：在 `N3 AI 3D 建模控制台` 点击 **「配置密钥」**（或在 `N2 2D 三视图制造工坊` 切换至 `BYOK 图像 API`）即可直接填入 **腾讯混元 3D (`SecretId`/`SecretKey`)、Tripo3D (`TRIPO3D_API_KEY`)、Meshy (`MESHY_API_KEY`)、Hyper3D Rodin CLI、自建 HTTP 3D 或 OpenAI 兼容图像 API** 凭证；密钥仅保存在当前本机工作区 `.studio_secrets.json`（已被 `.gitignore` 忽略、POSIX `0600` 权限、接口仅返回脱敏尾号，绝不回显明文、绝不上传）。
+- **环境变量配置**：亦可参考根目录 [.env.example](.env.example) 通过本机环境变量配置，供命令行无头批跑使用。
 
 > **小贴士（有羊毛呢）**：部分第三方 3D / 生图服务曾为新用户提供过约 **1 美元体验一个月 / 30 个积分** 的入门体验活动，非常适合独立开发者与学生低成本试跑首批模型；具体价格、积分额度与使用条款请以各第三方官网实时活动页为准，请勿批量注册小号以免触发风控。
 
@@ -163,19 +167,24 @@ Hello 3DNeko 开源版严格采用 **100% BYOK（Bring Your Own Key）** 模式�
 
 本项目采用**双许可跨进程解耦架构**，保障社区自由使用与下游合规开发：
 
-- **主编排器、CLI、纯数学精修核心、安全熔断与测试 (`run_pipeline.py`, `pipeline/`, `gre/` 纯数学核, `workflows/`, `templates/`, `tests/`)**：采用 **Apache License 2.0**（详见根目录 `LICENSE`）。主协调层与 `gre/` 纯数学核心**严禁导入 `bpy` / `bmesh` / `mathutils` / `pymeshlab` / `curiomesh`**（由 `test_pipeline_smoke.py` 递归 AST 扫描门禁强制守护）。
+- **主编排器、CLI、模块化离线前端、纯数学精修核心、安全熔断与测试 (`run_pipeline.py`, `pipeline/`, `frontend/`, `gre/` 纯数学核, `workflows/`, `templates/`, `tests/`)**：采用 **Apache License 2.0**（详见根目录 `LICENSE`；`frontend/fonts/orbitron-600.woff2` 遵循随附的 SIL OFL 1.1 协议 [frontend/fonts/OFL.txt](frontend/fonts/OFL.txt)）。主协调层与 `gre/` 纯数学核心**严禁导入 `bpy` / `bmesh` / `mathutils` / `pymeshlab` / `curiomesh`**（由 `test_pipeline_smoke.py` 递归 AST 扫描门禁强制守护）。
 - **Blender 与 PyMeshLab 隔离执行工人面 (`blender_scripts/`, `gpl_workers/`, `gre/blender_io.py`, `gre/pipeline_worker.py`, `gre/*_cli.py`)**：遵循 **GNU GPL-3.0-or-later**（详见 [blender_scripts/LICENSE-GPL-3.0-NOTICE.md](blender_scripts/LICENSE-GPL-3.0-NOTICE.md) 与 [gpl_workers/README.md](gpl_workers/README.md)），由外部主进程通过 `subprocess` 与短路径 JSON/OBJ/GLB 标准文件隔离调用。
 - **可选 MIT 外核适配器 (`pipeline/retopo_backends.py`)**：支持按需探测并调用独立 MIT 协议 CLI（如 `AutoRemesher`）。
 - **零 AGPL 记忆组件绑定**：本仓不依赖也不包含任何 `AGPL` 协议外部记忆服务端；本地经验记录采用独立轻量化 JSONL 账本结构。
 
 ---
 
-## Contributors & AI Co-Authors / 贡献者与 AI 协同伙伴
+## Contributors & Community Acknowledgements / 社区贡献者致谢与 AI 协同伙伴
 
-Hello 3DNeko is built through human + multi-Agent public-interest collaboration:
+Hello 3DNeko is built through human + multi-Agent public-interest collaboration. Heartfelt thanks to every contributor who has helped move this project forward!
 
 - **Creator & Maintainer**: **GuanXuanCS** (`@caishi490-pixel`)
-- **Community Contributors**: `@sanda-tt` (PR #2, PR #3, PR #20), [@Lynays](https://github.com/Lynays) ([PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)) — welcome to claim a task from [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md)!
+- **Community Contributors / 社区公益贡献者（诚挚致谢）**:
+  - **[@Lynays](https://github.com/Lynays)** — [PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)（Studio MCP 工具集与工单生命周期扩展）、[PR #27](https://github.com/caishi490-pixel/hello-3dneko/pull/27)（1:1 模块化零构建 `frontend/` 前端架构彻底重构）、[PR #29](https://github.com/caishi490-pixel/hello-3dneko/pull/29)（五幕电影级 `Hello Neko` 开屏动画、离线 OFL Orbitron 字体与自定义猫铃铛音效）
+  - **[@Cyrene-zhi](https://github.com/Cyrene-zhi)** — [PR #28](https://github.com/caishi490-pixel/hello-3dneko/pull/28)（Closes #5 / Task-01：自定义管线阶段创建、重命名编辑、空阶段安全删除与并发锁加固）
+  - **[@stoneforcolor-netizen](https://github.com/stoneforcolor-netizen)** — [PR #22](https://github.com/caishi490-pixel/hello-3dneko/pull/22)–[PR #26](https://github.com/caishi490-pixel/hello-3dneko/pull/26)（Python 3.10/3.12 离线 CI、`uv-bake --repair-uv-exchange` 与 `cloth-audit` 接入、`studio_server` 模块拆分与文档精简）
+  - **[@sanda-tt](https://github.com/sanda-tt)** — [PR #2](https://github.com/caishi490-pixel/hello-3dneko/pull/2)、[PR #3](https://github.com/caishi490-pixel/hello-3dneko/pull/3)、[PR #20](https://github.com/caishi490-pixel/hello-3dneko/pull/20)（Blender 快速启动文档、网格质检性能优化、Linux 无头 Blender CPU 预览与 CLI 解析修复）
+  - 欢迎更多开发者来 [COMMUNITY_TASKS.md](COMMUNITY_TASKS.md) 认领任务、一起共建！
 - **AI Engineering Co-Authors**:
   - **Google Gemini / Antigravity** (`gemini-code-assist[bot]`) — architecture orchestration, Studio workbench, visual QA & Blender geometry scripting
   - **OpenAI Codex** (`chatgpt-codex-connector[bot]`) — parallel module engineering, UV/retopology & cloth-rigging iterations
