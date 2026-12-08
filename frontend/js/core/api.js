@@ -28,6 +28,9 @@ export const StudioAPI = {
 
   // Stage & workflow presets
   selectStage: (stageId) => post('/api/stage/select', { stage_id: stageId }),
+  createStage: (payload) => post('/api/stages', payload),
+  updateStage: (stageId, payload) => patch(`/api/stages/${encodeURIComponent(stageId)}`, payload),
+  deleteStage: (stageId) => del(`/api/stages/${encodeURIComponent(stageId)}`),
   applyWorkflowPreset: (preset) => post('/api/workflow/preset', { preset }),
 
   // BYOA agents & models

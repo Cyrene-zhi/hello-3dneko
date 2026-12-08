@@ -95,6 +95,14 @@
   color: var(--primary-fg);
 }
 
+.step-btn .stage-text {
+  display: inline-block;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Floating BYOA Agent & Model Drawer */
 .drawer {
   position: absolute;

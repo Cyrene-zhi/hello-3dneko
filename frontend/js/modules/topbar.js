@@ -6,6 +6,7 @@ import {
   escHtml,
   fmtMs,
   getAgent,
+  isCustomStageTitle,
   onRender,
   runHelloPing,
   runMcpPing,
@@ -15,6 +16,8 @@ import {
   toggleTheme,
 } from '../core/store.js';
 import { effortLabel, renderModelPicker } from './model_picker.js';
+
+const stepperButtons = new Map();
 
 function closeAgentDrawer() {
   $('agent-drawer')?.classList.add('hidden');
@@ -38,25 +41,35 @@ function renderTopbar(S) {
     blBadge.className = `badge ${bl.available ? 'badge-ok' : 'badge-err'}`;
   }
 
-  // Stage stepper
+  // Stage stepper (plain-text DOM reuse to prevent XSS and support live renaming)
   const stepperEl = $('stage-stepper');
   const stageList = Object.values(S.stages);
-  const stepKey = stageList.map((s) => `${s.id}:${s.short}`).join('|');
   if (stepperEl) {
-    if (stepperEl.dataset.stepKey !== stepKey) {
-      stepperEl.dataset.stepKey = stepKey;
-      stepperEl.innerHTML = stageList.map((s) => `
-        <button type="button" data-st="${s.id}" class="step-btn ${s.id === S.active_stage ? 'active' : ''}">
-          <span class="mono">${s.short}</span>
-        </button>
-      `).join('');
-      stepperEl.querySelectorAll('[data-st]').forEach((b) => {
-        b.addEventListener('click', () => StudioAPI.selectStage(b.dataset.st));
-      });
-    } else {
-      stepperEl.querySelectorAll('[data-st]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.st === S.active_stage);
-      });
+    for (const s of stageList) {
+      let btn = stepperButtons.get(s.id);
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'step-btn';
+        btn.dataset.st = s.id;
+        const span = document.createElement('span');
+        span.className = 'mono stage-text';
+        btn.append(span);
+        btn.addEventListener('click', () => StudioAPI.selectStage(s.id));
+        stepperButtons.set(s.id, btn);
+      }
+      const displayLabel = isCustomStageTitle(s) ? (s.title || s.short) : s.short;
+      btn.firstElementChild.textContent = displayLabel;
+      btn.title = s.note ? `${s.title || s.short}\n${s.note}` : (s.title || s.short);
+      btn.classList.toggle('active', s.id === S.active_stage);
+      btn.setAttribute('aria-pressed', String(s.id === S.active_stage));
+      stepperEl.append(btn);
+    }
+    for (const [id, btn] of stepperButtons) {
+      if (!Object.hasOwn(S.stages, id)) {
+        btn.remove();
+        stepperButtons.delete(id);
+      }
     }
   }
 

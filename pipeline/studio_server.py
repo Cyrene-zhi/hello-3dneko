@@ -51,6 +51,7 @@ from pipeline.studio_jobs import (
     JOB_LOG_LINE_MAX_CHARS as JOB_LOG_LINE_MAX_CHARS,
     JOB_LOG_TAIL_LIMIT as JOB_LOG_TAIL_LIMIT,
     PREVIEW_WORKER_SCRIPT,
+    StageEditError,
     StudioJobs,
     _append_job_log_locked,
     _build_retopo_cmd as _build_retopo_cmd,
@@ -79,6 +80,8 @@ from pipeline.studio_turnaround import (
 )
 
 SNAPSHOT_JOB_LOG_TAIL_LIMIT = 5
+STAGE_TITLE_LIMIT = 40
+STAGE_NOTE_LIMIT = 300
 _MCP_READ_ONLY_TOOLS = frozenset(
     {
         "studio_get_state",
@@ -139,6 +142,7 @@ def _blank_stage(
     *,
     label: str = "",
     title: str = "",
+    note: str = "",
     kind: str = "mesh_qc",
 ) -> dict[str, Any]:
     if kind == "concept_2d":
@@ -179,6 +183,7 @@ def _blank_stage(
         "short": short,
         "label": label,
         "title": title or short,
+        "note": note,
         "kind": kind,
         "asset_path": "",
         "status": "pending",
@@ -194,6 +199,60 @@ def _blank_stage(
         "latest_triage": None,
         "turnaround_bundle": None,
     }
+
+
+def _stage_log_label(stage: dict[str, Any]) -> str:
+    note = str(stage.get("note") or "")
+    title = str(stage.get("title") or stage.get("short") or stage.get("id") or "")
+    return f"{title} ({note})" if note else title
+
+
+def _stage_edits(body: dict[str, Any], *, creating: bool = False) -> dict[str, str]:
+    if not isinstance(body, dict):
+        raise StageEditError("stageEditInvalid")
+    changes: dict[str, str] = {}
+    if creating or "title" in body:
+        title = body.get("title", body.get("name") if creating else None)
+        if not isinstance(title, str) or not title.strip():
+            raise StageEditError("stageTitleRequired")
+        title = title.strip()
+        if len(title) > STAGE_TITLE_LIMIT:
+            raise StageEditError("stageTitleTooLong")
+        changes["title"] = title
+    if "note" in body:
+        note = body["note"]
+        if not isinstance(note, str):
+            raise StageEditError("stageEditInvalid")
+        note = note.strip()
+        if len(note) > STAGE_NOTE_LIMIT:
+            raise StageEditError("stageNoteTooLong")
+        changes["note"] = note
+    if not changes or any(re.search(r"[\ud800-\udfff]", value) for value in changes.values()):
+        raise StageEditError("stageEditInvalid")
+    return changes
+
+
+def _stage_has_records(stage: dict[str, Any]) -> bool:
+    if (
+        stage.get("tickets")
+        or stage.get("latest_render") is not None
+        or stage.get("latest_triage") is not None
+        or stage.get("turnaround_bundle") is not None
+        or stage.get("snapshots")
+        or stage.get("status", "pending") != "pending"
+        or any(check.get("ok") for check in stage.get("gate_checks", []))
+        or str(stage.get("asset_path", "")).strip()
+    ):
+        return True
+    kind = stage.get("kind", "mesh_qc")
+    for metric in stage.get("metrics", []):
+        val = metric.get("val")
+        if val in ("", "-"):
+            continue
+        if kind == "concept_2d" and metric.get("label") == "3D Ready" and val == "Pending":
+            continue
+        return True
+    return False
 
 
 def _default_stages() -> dict[str, dict[str, Any]]:
@@ -231,6 +290,7 @@ class StudioStateManager(StudioJobs):
         self._active_procs: dict[str, subprocess.Popen[str]] = {}
 
         self.stages: dict[str, dict[str, Any]] = _default_stages()
+        self.next_stage_number: int = 4
         self.workflow_preset: str = "classic_3"
         self.active_stage: str = "s1"
         self.custom_agents: list[dict[str, Any]] = []
@@ -290,8 +350,71 @@ class StudioStateManager(StudioJobs):
                 if self.workflow_preset == "lifecycle_5":
                     self.stages = _lifecycle_stages()
                     self.active_stage = "s0_2d"
+            preset_defaults = _lifecycle_stages() if self.workflow_preset == "lifecycle_5" else _default_stages()
+            saved_stages = raw.get("stages")
+            if isinstance(saved_stages, dict):
+                restored: dict[str, dict[str, Any]] = {}
+                for sid, sdata in saved_stages.items():
+                    if not isinstance(sid, str) or not SAFE_NAME_RE.fullmatch(sid) or not isinstance(sdata, dict):
+                        continue
+                    preset_base = preset_defaults.get(sid)
+                    short = sdata.get("short")
+                    if not isinstance(short, str) or not short:
+                        short = preset_base["short"] if preset_base else sid.upper()
+                    stage = _blank_stage(
+                        sid,
+                        short,
+                        label=preset_base["label"] if preset_base else "",
+                        title=preset_base["title"] if preset_base else "",
+                        kind=preset_base["kind"] if preset_base else "mesh_qc",
+                    )
+                    for key in stage.keys() - {"id", "short"}:
+                        if key in sdata and (
+                            key in ("latest_render", "latest_triage", "turnaround_bundle")
+                            or isinstance(sdata[key], type(stage[key]))
+                        ):
+                            stage[key] = sdata[key]
+                    raw_tickets = stage.get("tickets")
+                    if isinstance(raw_tickets, list):
+                        normalized_tickets: list[dict[str, Any]] = []
+                        for tk in raw_tickets:
+                            if not isinstance(tk, dict):
+                                continue
+                            item = dict(tk)
+                            created = str(item.get("created_at") or now_iso())
+                            item["created_at"] = created
+                            if item.get("status") not in TICKET_STATUSES:
+                                item["status"] = "open"
+                            if item.get("resolution") is None:
+                                item["resolution"] = ""
+                            else:
+                                item["resolution"] = str(item["resolution"])
+                            if not item.get("author"):
+                                item["author"] = "user"
+                            if not item.get("updated_at"):
+                                item["updated_at"] = created
+                            item.setdefault("checked", True)
+                            normalized_tickets.append(item)
+                        stage["tickets"] = normalized_tickets
+                    restored[sid] = stage
+                if restored:
+                    self.stages = restored
+            stage_numbers = (
+                int(match[1])
+                for stage in self.stages.values()
+                for value in (stage["id"], stage["short"])
+                if (match := re.fullmatch(r"[sS]([0-9]+)", value))
+            )
+            saved_next = raw.get("next_stage_number")
+            self.next_stage_number = max(
+                4,
+                max(stage_numbers, default=3) + 1,
+                saved_next if type(saved_next) is int else 4,
+            )
             if isinstance(raw.get("active_stage"), str) and raw["active_stage"] in self.stages:
                 self.active_stage = raw["active_stage"]
+            else:
+                self.active_stage = next(iter(self.stages))
             if isinstance(raw.get("active_agent"), str):
                 self.active_agent = raw["active_agent"]
             if isinstance(raw.get("active_models"), dict):
@@ -308,46 +431,6 @@ class StudioStateManager(StudioJobs):
                 self.graph_layout = self._sanitize_graph_layout(raw["graph_layout"], merge_existing=False)
             if isinstance(raw.get("custom_agents"), list):
                 self.custom_agents = raw["custom_agents"]
-            if isinstance(raw.get("stages"), dict):
-                for sid, sdata in raw["stages"].items():
-                    if sid in self.stages and isinstance(sdata, dict):
-                        for key in (
-                            "status",
-                            "status_text",
-                            "tickets",
-                            "snapshots",
-                            "gate_checks",
-                            "asset_path",
-                            "latest_render",
-                            "latest_triage",
-                            "turnaround_bundle",
-                            "metrics",
-                            "kind",
-                        ):
-                            if key in sdata:
-                                self.stages[sid][key] = sdata[key]
-                        raw_tickets = self.stages[sid].get("tickets")
-                        if isinstance(raw_tickets, list):
-                            normalized_tickets: list[dict[str, Any]] = []
-                            for tk in raw_tickets:
-                                if not isinstance(tk, dict):
-                                    continue
-                                item = dict(tk)
-                                created = str(item.get("created_at") or now_iso())
-                                item["created_at"] = created
-                                if item.get("status") not in TICKET_STATUSES:
-                                    item["status"] = "open"
-                                if item.get("resolution") is None:
-                                    item["resolution"] = ""
-                                else:
-                                    item["resolution"] = str(item["resolution"])
-                                if not item.get("author"):
-                                    item["author"] = "user"
-                                if not item.get("updated_at"):
-                                    item["updated_at"] = created
-                                item.setdefault("checked", True)
-                                normalized_tickets.append(item)
-                            self.stages[sid]["tickets"] = normalized_tickets
         except Exception:
             pass
 
@@ -356,6 +439,7 @@ class StudioStateManager(StudioJobs):
             "updated_at": now_iso(),
             "workflow_preset": self.workflow_preset,
             "active_stage": self.active_stage,
+            "next_stage_number": self.next_stage_number,
             "active_agent": self.active_agent,
             "active_models": self.active_models,
             "active_efforts": self.active_efforts,
@@ -782,6 +866,76 @@ class StudioStateManager(StudioJobs):
         return out
 
     # --- Mutations ---
+    def create_stage(self, body: dict[str, Any]) -> dict[str, Any]:
+        changes = _stage_edits(body, creating=True)
+        with self._lock:
+            used_shorts = {stage["short"].upper() for stage in self.stages.values()}
+            number = self.next_stage_number
+            while f"s{number}" in self.stages or f"S{number}" in used_shorts:
+                number += 1
+            stage = _blank_stage(f"s{number}", f"S{number}")
+            stage.update(changes)
+            self.stages[stage["id"]] = stage
+            previous_number = self.next_stage_number
+            self.next_stage_number = number + 1
+            try:
+                self._save_persisted()
+            except OSError:
+                del self.stages[stage["id"]]
+                self.next_stage_number = previous_number
+                raise
+            self.add_log("STAGE", f"新增阶段: {_stage_log_label(stage)}")
+            self.broadcast("state", self.snapshot_state())
+            return dict(stage)
+
+    def update_stage(self, stage_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        changes = _stage_edits(body)
+        with self._lock:
+            if stage_id not in self.stages:
+                raise StageEditError("stageNotFound")
+            stage = self.stages[stage_id]
+            previous = {key: stage.get(key) for key in changes}
+            stage.update(changes)
+            try:
+                self._save_persisted()
+            except OSError:
+                stage.update(previous)
+                raise
+            self.add_log("STAGE", f"更新阶段: {_stage_log_label(stage)}")
+            self.broadcast("state", self.snapshot_state())
+            return dict(stage)
+
+    def delete_stage(self, stage_id: str) -> dict[str, str]:
+        with self._lock:
+            stage = self.stages.get(stage_id)
+            if stage is None:
+                raise StageEditError("stageNotFound")
+            if len(self.stages) <= 1:
+                raise StageEditError("stageDeleteLast")
+            if any(
+                job.get("stage_id") == stage_id
+                and (job.get("status") in {"queued", "running", "waiting_mcp_consumer", "claimed"} or jid in self._active_procs)
+                for jid, job in self.jobs.items()
+            ) or any(
+                ((item.get("payload") or {}).get("stage_id") or item.get("stage_id")) == stage_id
+                for item in self.mcp_queue
+            ):
+                raise StageEditError("stageDeleteBusy")
+            if _stage_has_records(stage):
+                raise StageEditError("stageDeleteHasRecords")
+            previous_stages, previous_active = self.stages, self.active_stage
+            self.stages = {sid: entry for sid, entry in previous_stages.items() if sid != stage_id}
+            if self.active_stage == stage_id:
+                self.active_stage = next(iter(self.stages))
+            try:
+                self._save_persisted()
+            except OSError:
+                self.stages, self.active_stage = previous_stages, previous_active
+                raise
+            self.add_log("STAGE", f"删除阶段: {_stage_log_label(stage)}")
+            self.broadcast("state", self.snapshot_state())
+            return {"deleted": stage_id, "active_stage": self.active_stage}
+
     def select_stage(self, stage_id: str) -> dict[str, Any]:
         with self._lock:
             if stage_id not in self.stages:
@@ -1306,16 +1460,16 @@ class StudioStateManager(StudioJobs):
                 stage["status_text"] = "已签收"
                 for g in stage["gate_checks"]:
                     g["ok"] = True
-                self.add_log("GATE", f"人工审核门已签收 {stage['title']}")
+                self.add_log("GATE", f"人工审核门已签收 {_stage_log_label(stage)}")
             elif decision == "reject":
                 stage["status"] = "blocked"
                 stage["status_text"] = "打回重修"
-                self.add_log("GATE", f"人工审核门已打回 {stage['title']}，等待补充工单再派发")
+                self.add_log("GATE", f"人工审核门已打回 {_stage_log_label(stage)}，等待补充工单再派发")
             elif decision == "rollback":
                 if len(stage["snapshots"]) > 1:
                     for idx, sn in enumerate(stage["snapshots"]):
                         sn["active"] = idx == len(stage["snapshots"]) - 1
-                self.add_log("ROLLBACK", f"已切换 {stage['short']} 回滚快照指针")
+                self.add_log("ROLLBACK", f"已切换 {_stage_log_label(stage)} 回滚快照指针")
             self._save_persisted()
         self.broadcast("state", self.snapshot_state())
         return stage
@@ -1385,10 +1539,12 @@ class StudioStateManager(StudioJobs):
             ag = self.get_agent(self.active_agent) or self.list_agents()[0]
             selected_tickets = [t for t in st["tickets"] if t.get("checked", True)]
             latest_render = st.get("latest_render")
+            stage_title = str(st.get("title") or st.get("short") or stage_id)
+            stage_note = str(st.get("note") or "")
         payload = {
             "schema": "hello-3dneko-studio/v1",
             "stage_id": stage_id,
-            "stage_title": st["title"],
+            "stage_title": stage_title,
             "agent_id": ag["id"],
             "agent_name": ag["name"],
             "selected_model": self.active_models.get(ag["id"], "") or "default",
@@ -1400,14 +1556,18 @@ class StudioStateManager(StudioJobs):
             "instruction": instruction.strip(),
             "created_at": now_iso(),
         }
+        if stage_note:
+            payload["stage_note"] = stage_note
         lines = [
             "[Hello 3DNeko Studio · Agent Task Pack]",
-            f"Stage: {st['title']}",
+            f"Stage: {stage_title}",
             f"Asset: {payload['asset_path']}",
             f"Headless Blender: {self.blender_info.get('version')} ({self.blender_info.get('cycles_device')})",
             "",
             f"Visual Pin Tickets ({len(selected_tickets)}):",
         ]
+        if stage_note:
+            lines.insert(2, f"Stage note: {stage_note}")
         if not selected_tickets:
             lines.append("- Follow the stage acceptance gates and report back via Studio MCP or rendered previews.")
         else:
@@ -1426,40 +1586,41 @@ class StudioStateManager(StudioJobs):
         instruction: str = "",
         mode: str = "dry_run",
     ) -> dict[str, Any]:
-        if agent_id:
-            self.select_agent(agent_id)
-        ag = self.get_agent(self.active_agent)
-        if ag is None:
-            raise KeyError(f"Agent not found: {self.active_agent}")
-
-        prompt_text, payload = self.build_task_pack(stage_id, instruction=instruction)
-        job_id = f"agent_{ag['id']}_{uuid.uuid4().hex[:6]}"
-        job: dict[str, Any] = {
-            "id": job_id,
-            "kind": f"agent_{ag['kind']}",
-            "agent_id": ag["id"],
-            "agent_name": ag["name"],
-            "stage_id": stage_id,
-            "mode": mode,
-            "status": "queued",
-            "input_path": str(payload.get("asset_path") or ""),
-            "work_dir": str(self.workspace_dir),
-            "started_at": now_iso(),
-            "finished_at": None,
-            "progress": {"phase": "queued"},
-            "result": None,
-            "error": None,
-            "log_tail": [],
-        }
         with self._lock:
+            if stage_id not in self.stages:
+                raise StageEditError("stageNotFound")
+            ag = self.select_agent(agent_id) if agent_id else self.get_agent(self.active_agent)
+            if ag is None:
+                raise KeyError(f"Agent not found: {self.active_agent}")
+
+            prompt_text, payload = self.build_task_pack(stage_id, instruction=instruction)
+            job_id = f"agent_{ag['id']}_{uuid.uuid4().hex[:6]}"
+            job: dict[str, Any] = {
+                "id": job_id,
+                "kind": f"agent_{ag['kind']}",
+                "agent_id": ag["id"],
+                "agent_name": ag["name"],
+                "stage_id": stage_id,
+                "mode": mode,
+                "status": "queued",
+                "input_path": str(payload.get("asset_path") or ""),
+                "work_dir": str(self.workspace_dir),
+                "started_at": now_iso(),
+                "finished_at": None,
+                "progress": {"phase": "queued"},
+                "result": None,
+                "error": None,
+                "log_tail": [],
+            }
             self.jobs[job_id] = job
 
-        if ag["kind"] == "mcp":
-            with self._lock:
+            if ag["kind"] == "mcp":
                 self.mcp_queue.append({"job_id": job_id, "prompt": prompt_text, "payload": payload})
                 job["status"] = "waiting_mcp_consumer"
                 job["progress"]["phase"] = "waiting_mcp_consumer"
                 job_copy = self._sanitize_job(job)
+
+        if ag["kind"] == "mcp":
             self.add_log(
                 "MCP",
                 f"[{job_id}] 已将 {len(payload['visual_tickets'])} 条视觉工单推入 MCP 队列，等待外部 Agent 调用 studio_list_tickets / studio_pull_dispatch",
@@ -1478,12 +1639,23 @@ class StudioStateManager(StudioJobs):
             return {"job": job_copy, "prompt": prompt_text, "payload": payload}
 
         # CLI Agent execution
-        raw_cmd = str(ag.get("command", "")).strip()
-        tokens = _split_cli(raw_cmd)
-        if not tokens:
-            raise ValueError("Agent CLI command is empty")
+        try:
+            raw_cmd = str(ag.get("command", "")).strip()
+            tokens = _split_cli(raw_cmd)
+            if not tokens:
+                raise ValueError("Agent CLI command is empty")
 
-        exe = shutil.which(tokens[0]) or (tokens[0] if Path(tokens[0]).is_file() else "")
+            exe = shutil.which(tokens[0]) or (tokens[0] if Path(tokens[0]).is_file() else "")
+            uses_placeholder = any("{prompt}" in tok for tok in tokens[1:])
+            argv = (
+                self._inject_model_flag(ag["id"], [exe] + [tok.replace("{prompt}", prompt_text) for tok in tokens[1:]])
+                if exe
+                else []
+            )
+        except Exception as exc:
+            self._fail_stage_job(job, str(exc))
+            raise
+
         if not exe:
             msg = f"未在本机 PATH 中找到命令 `{tokens[0]}`，请先安装或切换到其他 Agent"
             with self._lock:
@@ -1495,9 +1667,6 @@ class StudioStateManager(StudioJobs):
             self.add_log("WARN", msg)
             self.broadcast("state", self.snapshot_state())
             return {"job": job_copy, "error": msg, "prompt": prompt_text, "payload": payload}
-
-        uses_placeholder = any("{prompt}" in tok for tok in tokens[1:])
-        argv = self._inject_model_flag(ag["id"], [exe] + [tok.replace("{prompt}", prompt_text) for tok in tokens[1:]])
 
         if mode != "live":
             with self._lock:
@@ -1521,6 +1690,7 @@ class StudioStateManager(StudioJobs):
         def _run_cli() -> None:
             self.add_log("AGENT", f"[{job_id}] 正在启动真实 Agent 子进程：{ag['name']} ({_sanitize_exe_label(exe)})...")
             self.broadcast("state", self.snapshot_state())
+            proc = None
             try:
                 proc = subprocess.Popen(
                     argv,
@@ -1549,8 +1719,8 @@ class StudioStateManager(StudioJobs):
                 finally:
                     proc.stdout.close()
                 rc = proc.wait()
+                self._finish_stage_process(job_id, proc)
                 with self._lock:
-                    self._active_procs.pop(job_id, None)
                     if job.get("status") != "cancelled":
                         final_st = "completed" if rc == 0 else f"exited_{rc}"
                         job["status"] = final_st
@@ -1560,17 +1730,17 @@ class StudioStateManager(StudioJobs):
                             job["error"] = f"Agent CLI exited with code {rc}"
                 self.add_log("AGENT", f"[{job_id}] {ag['name']} 执行结束（exit={rc}）")
             except Exception as exc:
-                with self._lock:
-                    self._active_procs.pop(job_id, None)
-                    if job.get("status") != "cancelled":
-                        job["status"] = "failed"
-                        job["progress"]["phase"] = "failed"
-                        job["error"] = str(exc)[:600]
-                        job["finished_at"] = now_iso()
+                if proc is not None:
+                    self._finish_stage_process(job_id, proc)
+                self._fail_stage_job(job, str(exc))
                 self.add_log("ERROR", f"[{job_id}] 启动 {ag['name']} 失败: {exc}")
             self.broadcast("state", self.snapshot_state())
 
-        threading.Thread(target=_run_cli, daemon=True).start()
+        try:
+            threading.Thread(target=_run_cli, daemon=True).start()
+        except Exception as exc:
+            self._fail_stage_job(job, str(exc))
+            raise
         return {"job": job_copy, "prompt": prompt_text, "payload": payload}
 
     def ping_agent(self, agent_id: str | None = None, message: str = "") -> dict[str, Any]:
