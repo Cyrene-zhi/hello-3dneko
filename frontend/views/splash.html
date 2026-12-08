@@ -1,5 +1,61 @@
 <div id="splash-screen" class="splash-overlay hidden" role="dialog" aria-label="Hello Neko">
-  <h1 class="splash-wordmark">Hello Neko</h1>
-  <div id="splash-sub-text" class="splash-sub">Hello 3DNeko Studio v0.2.0 · BY GuanXuanCS</div>
-  <div id="splash-skip-text" class="splash-skip">点击任意处跳过 · Click anywhere to skip</div>
+  <div class="splash-backdrop" aria-hidden="true"></div>
+  <div id="splash-aura" class="splash-aura" aria-hidden="true">
+    <div class="splash-aura-core"></div>
+  </div>
+
+  <div class="splash-center">
+    <div id="splash-horizon" class="splash-horizon">
+      <div id="splash-spark" class="splash-spark" aria-hidden="true"></div>
+      <div class="splash-horizon-mist" aria-hidden="true"></div>
+      <div class="splash-horizon-core" aria-hidden="true"></div>
+
+      <div class="splash-wordmark-anchor">
+        <h1 id="splash-word-group" class="splash-wordmark-group">
+          <span id="splash-word-hello" class="splash-word splash-word-hello">Hello</span>
+          <span id="splash-word-neko" class="splash-word splash-word-neko">Neko</span>
+        </h1>
+      </div>
+    </div>
+  </div>
+
+  <div id="splash-skip-text" class="splash-skip">点击任意处跳过</div>
+</div>
+
+<!-- Compact Splash Sound Selector & Local Audio Import Popover -->
+<div id="splash-sound-popover" class="splash-sound-pop hidden" role="dialog" aria-label="Splash Sound Settings">
+  <div class="splash-sound-head">
+    <span id="splash-snd-title" class="splash-sound-title">开屏音效与试听</span>
+    <button id="btn-splash-snd-close" type="button" class="btn splash-sound-close" aria-label="Close">✕</button>
+  </div>
+
+  <div class="splash-sound-grid">
+    <button type="button" class="btn splash-snd-opt" data-splash-sound="nekobell" id="splash-snd-opt-bell">🔔 二次元猫铃铛（默认）</button>
+    <button type="button" class="btn splash-snd-opt" data-splash-sound="kitten" id="splash-snd-opt-kitten">🐾 奶猫短喵</button>
+    <button type="button" class="btn splash-snd-opt" data-splash-sound="chirp" id="splash-snd-opt-chirp">🐱 俏皮上扬喵?</button>
+    <button type="button" class="btn splash-snd-opt" data-splash-sound="off" id="splash-snd-opt-off">🔇 静音</button>
+  </div>
+
+  <div class="splash-sound-import">
+    <button id="btn-splash-snd-upload" type="button" class="btn btn-full">📁 导入本地音频 (.mp3 / .wav / .ogg)</button>
+    <input id="splash-snd-file" type="file" accept="audio/*" class="hidden" />
+    <div id="splash-snd-custom-bar" class="splash-sound-custom hidden">
+      <button type="button" id="splash-snd-opt-custom" class="splash-sound-custom-name" data-splash-sound="custom">
+        <span>🎵</span>
+        <span id="splash-snd-custom-name" class="mono"></span>
+      </button>
+      <button id="btn-splash-snd-clear" type="button" class="btn splash-sound-clear">移除</button>
+    </div>
+  </div>
+
+  <div class="splash-sound-actions">
+    <button id="btn-splash-snd-test" type="button" class="btn">🔊 试听音效</button>
+    <button id="btn-splash-snd-replay" type="button" class="btn btn-primary">▶ 带着音效重播开屏</button>
+  </div>
+
+  <div id="splash-snd-status" class="splash-sound-status hidden" aria-live="polite"></div>
+
+  <div id="splash-snd-hint" class="splash-sound-hint">
+    默认采用零依赖猫铃铛；可导入任意猫叫或二次元语音本地试听卡点效果（保存于当前浏览器）。
+  </div>
 </div>

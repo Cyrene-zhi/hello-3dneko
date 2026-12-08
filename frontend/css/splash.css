@@ -1,70 +1,528 @@
 /* Hello 3DNeko Studio — Splash Module Styles (matches views/splash.html & js/modules/splash.js) */
 
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/fonts/cormorant-garamond-600-italic.woff2") format("woff2");
+}
+
+/* =====================================================================
+   SYNCHRONIZED UNDERLAY REVEAL (Applied temporarily to #onboarding-view / #studio-view)
+   ===================================================================== */
+.splash-underlay-pre {
+  opacity: 0 !important;
+  filter: blur(12px);
+  transform: scale(1.03);
+}
+
+.splash-underlay-reveal {
+  animation: splashUnderlayIn 2.45s ease both;
+  will-change: opacity, filter, transform;
+}
+
+.splash-underlay-reveal.is-quick-skip {
+  animation-duration: 0.72s;
+}
+
+@keyframes splashUnderlayIn {
+  0% {
+    opacity: 0;
+    filter: blur(12px);
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+  }
+}
+
+/* =====================================================================
+   CINEMATIC 5-ACT SPLASH STAGE
+   ===================================================================== */
 .splash-overlay {
   position: fixed;
   inset: 0;
   z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  isolation: isolate;
+}
+
+.splash-overlay.is-exiting {
+  pointer-events: none;
+}
+
+/* Act 1: Pure quiet velvet blue-violet dark veil (zero glow before words appear) */
+.splash-backdrop {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(168deg, #070611 0%, #090815 52%, #06050e 100%);
+  opacity: 1;
+  transition: opacity 2.45s ease;
+  will-change: opacity;
+}
+
+.splash-overlay.is-exiting .splash-backdrop {
+  opacity: 0;
+}
+
+.splash-overlay.is-quick-skip .splash-backdrop {
+  transition-duration: 0.72s;
+}
+
+.splash-overlay.is-quick-skip .splash-aura.is-parting,
+.splash-overlay.is-quick-skip .splash-word-hello.is-parting,
+.splash-overlay.is-quick-skip .splash-word-neko.is-parting,
+.splash-overlay.is-quick-skip .splash-horizon.is-vanishing .splash-horizon-core,
+.splash-overlay.is-quick-skip .splash-horizon.is-vanishing .splash-horizon-mist {
+  animation-duration: 0.72s;
+}
+
+/* Ambient violet-indigo halo: stays hidden until words start rising, then blooms together */
+.splash-aura {
+  position: absolute;
+  z-index: 1;
+  inset: 10%;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.65);
+  will-change: transform, opacity;
+}
+
+.splash-aura-core {
+  position: absolute;
+  inset: 0;
   background: radial-gradient(
-    circle at 50% 46%,
-    rgba(90, 148, 248, 0.14) 0%,
-    rgba(150, 116, 246, 0.06) 28%,
-    var(--bg) 68%
+    ellipse,
+    rgba(116, 96, 190, 0.34),
+    rgba(57, 48, 100, 0.12) 38%,
+    transparent 68%
   );
+}
+
+.splash-aura.is-lit {
+  animation:
+    splashAuraBloom 2.15s ease forwards,
+    splashAuraBreathe 4.0s 2.15s ease-in-out infinite;
+}
+
+.splash-aura.is-parting {
+  animation: splashAuraDissolve 2.30s ease forwards;
+}
+
+@keyframes splashAuraBloom {
+  0% { opacity: 0; transform: scale(0.65); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes splashAuraBreathe {
+  0%, 100% { opacity: 0.72; transform: scale(1.08); }
+  50% { opacity: 0.94; transform: scale(1.0); }
+}
+
+@keyframes splashAuraDissolve {
+  0% { opacity: 0.90; transform: scale(1.02); }
+  100% { opacity: 0; transform: scale(1.40); }
+}
+
+/* Horizon sits subtly below geometric midline so floating wordmark rests naturally centered */
+.splash-center {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  cursor: pointer;
-  transition: opacity 0.55s var(--ease-smooth), transform 0.55s var(--ease-smooth);
+  width: 100%;
+  transform: translateY(36px);
 }
 
-.splash-overlay.leaving {
-  opacity: 0;
-  transform: scale(1.03);
+/* =====================================================================
+   ACT 2: SOFT LUMINOUS HORIZON HAIRLINE -> OUTWARD EVAPORATION
+   ===================================================================== */
+.splash-horizon {
+  position: relative;
+  width: min(740px, 66vw);
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
 }
 
-.splash-wordmark {
-  font-size: 52px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  margin: 0;
-  color: var(--fg);
+.splash-spark {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(241, 234, 255, 0.9) 0%,
+    rgba(173, 158, 255, 0.42) 45%,
+    transparent 75%
+  );
+  filter: blur(2px);
   opacity: 0;
-  transform: translateY(10px);
-  animation: splashWord 0.85s 0.12s var(--ease-smooth) forwards;
+  transform: scale(0.15);
+  will-change: transform, opacity;
 }
 
-@keyframes splashWord {
-  to {
+.splash-spark.is-sparking {
+  animation: splashSparkPulse 0.88s cubic-bezier(0.24, 0.56, 0.34, 1) forwards;
+}
+
+@keyframes splashSparkPulse {
+  0% { opacity: 0; transform: scale(0.15); }
+  35% { opacity: 0.88; transform: scale(1.22); }
+  100% { opacity: 0; transform: scale(0.45); }
+}
+
+.splash-horizon-core {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #c9bcff55, #f1eaff, #c9bcff55, transparent);
+  box-shadow: 0 0 12px #ad9eff88;
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.splash-horizon-mist {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(173, 158, 255, 0.22) 22%,
+    rgba(212, 198, 255, 0.46) 50%,
+    rgba(173, 158, 255, 0.22) 78%,
+    transparent 100%
+  );
+  filter: blur(6px);
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.splash-horizon.is-expanding .splash-horizon-core,
+.splash-horizon.is-expanding .splash-horizon-mist {
+  animation: splashLineExpand 1.50s cubic-bezier(0.24, 0.56, 0.34, 1) forwards;
+}
+
+.splash-horizon.is-vanishing .splash-horizon-core,
+.splash-horizon.is-vanishing .splash-horizon-mist {
+  animation: splashLineVanish 1.15s ease forwards;
+}
+
+@keyframes splashLineExpand {
+  0% { opacity: 0; transform: scaleX(0); }
+  100% { opacity: 0.85; transform: scaleX(1); }
+}
+
+@keyframes splashLineVanish {
+  0% { opacity: 0.85; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1.16); }
+}
+
+/* =====================================================================
+   ACT 3 & 4: PURE "Hello Neko" WORDMARK UNVEIL + IN-PLACE AGILE BLOOM
+   ===================================================================== */
+.splash-wordmark-anchor {
+  position: absolute;
+  bottom: calc(50% - 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 40px 80px 14px;
+  pointer-events: none;
+}
+
+.splash-wordmark-group {
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28em;
+  font-family: "Cormorant Garamond", "Palatino Linotype", Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(58px, 8.6vw, 120px);
+  letter-spacing: 0.04em;
+  line-height: 1.02;
+  white-space: nowrap;
+  transform: scale(0.96);
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.splash-wordmark-group.is-bloomed {
+  animation: splashBloomInPlace 1.60s cubic-bezier(0.22, 1.06, 0.36, 1) forwards;
+}
+
+@keyframes splashBloomInPlace {
+  0% { transform: scale(0.96); }
+  100% { transform: scale(1.06); }
+}
+
+.splash-word {
+  display: inline-block;
+  color: #eeeaf9;
+  text-shadow: 0 0 30px #ae9bf86b;
+  opacity: 0;
+  padding: 0.18em 0.16em;
+  margin: -0.18em -0.16em;
+  transform: translate3d(0, 55px, 0);
+  filter: blur(9px);
+  clip-path: inset(100% -22% -22% -22%);
+  will-change: transform, opacity, filter, clip-path;
+}
+
+.splash-word-hello.is-rising {
+  animation: splashWordVeil 1.78s ease forwards;
+}
+
+.splash-word-neko.is-rising {
+  animation: splashWordVeil 1.78s 0.08s ease forwards;
+}
+
+@keyframes splashWordVeil {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 55px, 0);
+    filter: blur(9px);
+    clip-path: inset(100% -22% -22% -22%);
+  }
+  100% {
     opacity: 1;
-    transform: translateY(0);
-    letter-spacing: -0.025em;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0px);
+    clip-path: inset(-22% -22% -22% -22%);
   }
 }
 
-.splash-sub {
-  font-size: 13px;
-  color: var(--fg-secondary);
-  letter-spacing: 0.06em;
-  opacity: 0;
-  transform: translateY(6px);
-  animation: splashFade 0.6s 0.45s ease-out forwards;
+.splash-word.is-settled {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: none;
+  clip-path: none;
+  animation: none;
 }
 
+/* =====================================================================
+   ACT 5: UNIFIED SOFT-FOCUS EXIT (Calm ±68px breath outward -> melt away)
+   ===================================================================== */
+.splash-word-hello.is-parting {
+  --splash-x: -68px;
+  animation: splashWordExit 2.45s ease both;
+}
+
+.splash-word-neko.is-parting {
+  --splash-x: 68px;
+  animation: splashWordExit 2.45s ease both;
+}
+
+@keyframes splashWordExit {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+  46% {
+    opacity: 0.8;
+    transform: translate3d(var(--splash-x), 0, 0) scale(1);
+    filter: blur(1px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.94);
+    filter: blur(8.5px);
+  }
+}
+
+/* Subtle bottom skip hint */
 .splash-skip {
   position: absolute;
-  bottom: 28px;
+  z-index: 3;
+  bottom: 24px;
   font-size: 12px;
-  color: var(--fg-muted);
+  letter-spacing: 0.06em;
+  color: rgba(212, 204, 240, 0.45);
   opacity: 0;
-  animation: splashFade 0.5s 0.65s ease-out forwards;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
 }
 
-@keyframes splashFade {
-  to {
-    opacity: 1;
-    transform: translateY(0);
+.splash-skip.is-visible {
+  opacity: 1;
+}
+
+.splash-overlay.is-exiting .splash-skip {
+  opacity: 0;
+}
+
+/* Respect OS reduced-motion preference cleanly */
+@media (prefers-reduced-motion: reduce) {
+  .splash-backdrop {
+    transition-duration: 0.35s !important;
   }
+  .splash-underlay-reveal,
+  .splash-horizon.is-expanding .splash-horizon-core,
+  .splash-horizon.is-expanding .splash-horizon-mist,
+  .splash-word-hello.is-rising,
+  .splash-word-neko.is-rising,
+  .splash-wordmark-group.is-bloomed,
+  .splash-word-hello.is-parting,
+  .splash-word-neko.is-parting,
+  .splash-aura.is-lit,
+  .splash-aura.is-parting {
+    animation-duration: 0.35s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* =====================================================================
+   COMPACT SPLASH SOUND PICKER & LOCAL AUDIO IMPORT POPOVER
+   ===================================================================== */
+.splash-sound-pop {
+  position: fixed;
+  top: 64px;
+  right: max(20px, calc((100vw - 980px) / 2 + 20px));
+  z-index: 90;
+  width: min(350px, calc(100vw - 24px));
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.splash-sound-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.splash-sound-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.splash-sound-close {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.splash-sound-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.splash-snd-opt {
+  justify-content: flex-start;
+  font-size: 12px;
+  padding: 6px 9px;
+}
+
+.splash-snd-opt.is-active {
+  background: var(--selected-bg);
+  border-color: var(--primary);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.splash-sound-import {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.splash-sound-custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+}
+
+.splash-sound-custom.is-active {
+  border-color: var(--primary);
+  background: var(--selected-bg);
+}
+
+.splash-sound-custom-name {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  padding: 2px 4px;
+  overflow: hidden;
+}
+
+.splash-sound-custom-name .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.splash-sound-clear {
+  padding: 2px 7px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.splash-sound-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px;
+}
+
+.splash-sound-status {
+  font-size: 11px;
+  color: var(--success);
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.splash-sound-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fg-muted);
 }

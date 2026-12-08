@@ -5,6 +5,20 @@ export const I18N = {
     langBtn: 'EN',
     themeBtn: '深 / 浅',
     setupBtn: '部署向导',
+    splashSkip: '点击任意处跳过',
+    splashSoundBtn: '🔔 开屏音效',
+    splashSndTitle: '开屏音效与试听',
+    splashSndBell: '🔔 二次元猫铃铛（默认）',
+    splashSndKitten: '🐾 奶猫短喵',
+    splashSndChirp: '🐱 俏皮上扬喵?',
+    splashSndOff: '🔇 静音',
+    splashSndUpload: '📁 导入本地音频 (.mp3 / .wav / .ogg)',
+    splashSndClear: '移除',
+    splashSndTest: '🔊 试听音效',
+    splashSndReplay: '▶ 带着音效重播开屏',
+    splashSndHint: '默认采用零依赖猫铃铛；可导入任意猫叫或二次元语音本地试听卡点效果（保存于当前浏览器）。',
+    splashSndLoaded: '已导入开屏音效',
+    splashSndLoadedSession: '已导入开屏音效（仅本次会话有效）',
     obSubtitle: '首次部署检验门禁 · 不成功不给进入下一步',
     obHeadline: '如果你是 AI Agent，请完成此 Studio 的部署',
     obHowTo: '如何使用：请将此页面截图给你的 Agent',
@@ -185,6 +199,20 @@ export const I18N = {
     langBtn: '中文',
     themeBtn: 'Dark / Light',
     setupBtn: 'Setup Gate',
+    splashSkip: 'Click anywhere to skip',
+    splashSoundBtn: '🔔 Splash Sound',
+    splashSndTitle: 'Splash Sound & Import',
+    splashSndBell: '🔔 Neko Bell (Default)',
+    splashSndKitten: '🐾 Short Kitten',
+    splashSndChirp: '🐱 Perky Chirp?',
+    splashSndOff: '🔇 Mute',
+    splashSndUpload: '📁 Import Local Audio (.mp3 / .wav / .ogg)',
+    splashSndClear: 'Clear',
+    splashSndTest: '🔊 Audition',
+    splashSndReplay: '▶ Replay with Sound',
+    splashSndHint: 'Defaults to zero-dependency Neko Bell; import any local meow or voice clip to audition synced with the reveal (stored in this browser).',
+    splashSndLoaded: 'Imported splash audio',
+    splashSndLoadedSession: 'Imported splash audio (session only)',
     obSubtitle: 'First-Run Deployment Gate · All checks must pass before continuing',
     obHeadline: 'If you are an AI Agent, please complete the deployment of this Studio',
     obHowTo: 'How to use: Please screenshot this page and send it to your Agent',
@@ -374,6 +402,18 @@ export function applyStaticI18n(lang) {
   const setPh = (id, key) => { const e = $(id); if (e) e.placeholder = t(key); };
 
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  setTxt('splash-skip-text', 'splashSkip');
+  setTxt('ob-btn-splash-sound', 'splashSoundBtn');
+  setTxt('splash-snd-title', 'splashSndTitle');
+  setTxt('splash-snd-opt-bell', 'splashSndBell');
+  setTxt('splash-snd-opt-kitten', 'splashSndKitten');
+  setTxt('splash-snd-opt-chirp', 'splashSndChirp');
+  setTxt('splash-snd-opt-off', 'splashSndOff');
+  setTxt('btn-splash-snd-upload', 'splashSndUpload');
+  setTxt('btn-splash-snd-clear', 'splashSndClear');
+  setTxt('btn-splash-snd-test', 'splashSndTest');
+  setTxt('btn-splash-snd-replay', 'splashSndReplay');
+  setTxt('splash-snd-hint', 'splashSndHint');
   setTxt('ob-btn-lang', 'langBtn');
   setTxt('btn-lang', 'langBtn');
   setTxt('ob-btn-theme', 'themeBtn');
