@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hello 3DNeko Studio v0.2.0 · BY GuanXuanCS</title>
+  <link rel="stylesheet" href="/static/css/base.css" />
+  <link rel="stylesheet" href="/static/css/splash.css" />
+  <link rel="stylesheet" href="/static/css/model_picker.css" />
+  <link rel="stylesheet" href="/static/css/onboarding.css" />
+  <link rel="stylesheet" href="/static/css/topbar.css" />
+  <link rel="stylesheet" href="/static/css/left_rail.css" />
+  <link rel="stylesheet" href="/static/css/node_graph.css" />
+  <link rel="stylesheet" href="/static/css/viewport.css" />
+  <link rel="stylesheet" href="/static/css/right_rail.css" />
+</head>
+<body>
+  <!-- @include views/splash.html -->
+  <!-- @include views/onboarding.html -->
+
+  <div id="studio-view" class="shell hidden">
+    <!-- @include views/topbar.html -->
+    <main class="workspace">
+      <!-- @include views/left_rail.html -->
+      <!-- @include views/viewport.html -->
+      <!-- @include views/right_rail.html -->
+    </main>
+  </div>
+
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

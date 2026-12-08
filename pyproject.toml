@@ -24,7 +24,7 @@ hello-3dneko = "run_pipeline:main"
 py-modules = ["run_pipeline"]
 
 [tool.setuptools.packages.find]
-include = ["pipeline*", "gre*"]
+include = ["pipeline*", "gre*", "frontend*"]
 
 [tool.setuptools.package-data]
-pipeline = ["studio_ui.html", "studio_ui/*.js", "studio_ui/*.css"]
+frontend = ["*.html", "views/*.html", "css/*.css", "js/*.js", "js/core/*.js", "js/modules/*.js"]

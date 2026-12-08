@@ -1,0 +1,111 @@
+<div id="panel-nodegraph" class="stack" style="flex:1;gap:0">
+  <div class="sub-bar" style="flex-wrap:wrap;gap:6px">
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+      <span class="frame-tag frame-tag-accent">NODE GRAPH</span>
+      <span id="ng-bar-hint" style="font-size:12px;color:var(--fg-secondary)">拖/点端口自由连线 · 双击连线断开 · 随时新增节点与接入点</span>
+    </div>
+    <div class="row" style="gap:5px;flex-wrap:wrap">
+      <button id="btn-ng-add-node" type="button" class="btn btn-primary" style="padding:3px 9px;font-size:11px">+ 新增节点</button>
+      <button id="btn-ng-add-port" type="button" class="btn" style="padding:3px 8px;font-size:11px">+ 接入点</button>
+      <button id="btn-ng-del-edge" type="button" class="btn btn-danger hidden" style="padding:3px 8px;font-size:11px">断开连线</button>
+      <span id="ng-zoom-label" class="badge mono" style="font-size:11px">100%</span>
+      <button id="btn-ng-fit" type="button" class="btn" style="padding:3px 8px;font-size:11px">居中适配</button>
+      <button id="btn-ng-reset" type="button" class="btn" style="padding:3px 8px;font-size:11px">重置默认</button>
+    </div>
+  </div>
+  <div id="ng-canvas-wrap" class="ng-canvas-wrap">
+    <div id="ng-world" class="ng-world">
+      <svg id="ng-svg" class="ng-svg"></svg>
+      <div id="ng-edge-controls" class="ng-edge-controls"></div>
+      <div id="ng-nodes-layer"></div>
+    </div>
+
+    <!-- Floating compact popover: Add / Edit Custom Node -->
+    <div id="ng-pop-node" class="ng-popover hidden" role="dialog" aria-label="新增或编辑节点">
+      <div class="ng-pop-head">
+        <span id="ng-pop-node-title" class="ng-pop-title">新增自由节点</span>
+        <button id="btn-ng-pop-node-close" type="button" class="ng-pop-x" title="关闭">✕</button>
+      </div>
+      <div class="ng-tpl-row" id="ng-tpl-row">
+        <button type="button" class="ng-tpl-chip" data-tpl="image_2d">2D 生图</button>
+        <button type="button" class="ng-tpl-chip" data-tpl="ai_3d">AI 3D 接口</button>
+        <button type="button" class="ng-tpl-chip" data-tpl="blender">Blender 脚本</button>
+        <button type="button" class="ng-tpl-chip" data-tpl="mcp">MCP / Agent</button>
+        <button type="button" class="ng-tpl-chip" data-tpl="webhook">API / Webhook</button>
+        <button type="button" class="ng-tpl-chip" data-tpl="custom">自定义空白</button>
+      </div>
+      <div class="ng-pop-grid">
+        <label class="ng-field" style="flex:2">
+          <span id="t-ng-nf-name">节点名称</span>
+          <input id="ng-nf-title" type="text" placeholder="例如：风格 LoRA / 外部烘焙服务" maxlength="64" />
+        </label>
+        <label class="ng-field" style="flex:0 0 76px">
+          <span id="t-ng-nf-code">编号</span>
+          <input id="ng-nf-code" type="text" placeholder="N7" maxlength="12" class="mono" />
+        </label>
+      </div>
+      <label class="ng-field">
+        <span id="t-ng-nf-ep">接入地址 / 节点说明（可选）</span>
+        <input id="ng-nf-endpoint" type="text" placeholder="例如：http://127.0.0.1:8188 或 MCP 工具名 / 备注" maxlength="160" />
+      </label>
+      <div id="ng-nf-init-ports" class="ng-pop-grid">
+        <label class="ng-field" style="flex:1">
+          <span id="t-ng-nf-in">初始输入接入点 (IN)</span>
+          <input id="ng-nf-in" type="text" placeholder="输入" maxlength="28" />
+        </label>
+        <label class="ng-field" style="flex:1">
+          <span id="t-ng-nf-out">初始输出接入点 (OUT)</span>
+          <input id="ng-nf-out" type="text" placeholder="输出" maxlength="28" />
+        </label>
+      </div>
+      <div class="row-between" style="gap:8px;align-items:center">
+        <div id="ng-nf-colors" class="ng-color-row">
+          <button type="button" class="ng-swatch is-active" data-color="#38bdf8" style="background:#38bdf8" title="Sky"></button>
+          <button type="button" class="ng-swatch" data-color="#a78bfa" style="background:#a78bfa" title="Violet"></button>
+          <button type="button" class="ng-swatch" data-color="#f59e0b" style="background:#f59e0b" title="Amber"></button>
+          <button type="button" class="ng-swatch" data-color="#34d399" style="background:#34d399" title="Emerald"></button>
+          <button type="button" class="ng-swatch" data-color="#ec4899" style="background:#ec4899" title="Rose"></button>
+          <button type="button" class="ng-swatch" data-color="#5b69f5" style="background:#5b69f5" title="Indigo"></button>
+        </div>
+        <div class="row" style="gap:5px">
+          <button id="btn-ng-nf-delete" type="button" class="btn btn-danger hidden" style="padding:4px 9px;font-size:11px">删除节点</button>
+          <button id="btn-ng-nf-submit" type="button" class="btn btn-primary" style="padding:4px 11px;font-size:11px">创建节点</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating compact popover: Add Port (Access Point) to any node -->
+    <div id="ng-pop-port" class="ng-popover ng-popover-sm hidden" role="dialog" aria-label="添加接入点">
+      <div class="ng-pop-head">
+        <span class="ng-pop-title"><span id="t-ng-pf-head">添加接入点</span> · <span id="ng-pf-target" class="mono">N1</span></span>
+        <button id="btn-ng-pop-port-close" type="button" class="ng-pop-x" title="关闭">✕</button>
+      </div>
+      <div class="ng-dir-toggle" id="ng-pf-dir-group">
+        <button type="button" class="ng-dir-btn is-active" data-dir="in" id="t-ng-pf-in">← 输入接入点 (IN)</button>
+        <button type="button" class="ng-dir-btn" data-dir="out" id="t-ng-pf-out">输出接入点 (OUT) →</button>
+      </div>
+      <label class="ng-field">
+        <span id="t-ng-pf-name">接入点名称</span>
+        <input id="ng-pf-label" type="text" placeholder="例如：参考图 / 法线贴图 / Webhook" maxlength="28" />
+      </label>
+      <div class="ng-field">
+        <span id="t-ng-pf-kind">信号类型（颜色区分）</span>
+        <div class="ng-kind-row" id="ng-pf-kind-group">
+          <button type="button" class="ng-kind-chip is-active" data-kind="any"><i style="background:#94a3b8"></i><span data-ktxt="any">通用</span></button>
+          <button type="button" class="ng-kind-chip" data-kind="prompt"><i style="background:#a78bfa"></i><span data-ktxt="prompt">Prompt</span></button>
+          <button type="button" class="ng-kind-chip" data-kind="image"><i style="background:#38bdf8"></i><span data-ktxt="image">图像</span></button>
+          <button type="button" class="ng-kind-chip" data-kind="mesh"><i style="background:#f59e0b"></i><span data-ktxt="mesh">3D模型</span></button>
+          <button type="button" class="ng-kind-chip" data-kind="json"><i style="background:#34d399"></i><span data-ktxt="json">API/JSON</span></button>
+          <button type="button" class="ng-kind-chip" data-kind="control"><i style="background:#ec4899"></i><span data-ktxt="control">控制流</span></button>
+        </div>
+      </div>
+      <div class="row" style="justify-content:flex-end;gap:6px;margin-top:2px">
+        <button id="btn-ng-pf-submit" type="button" class="btn btn-primary" style="padding:4px 12px;font-size:11px">添加到节点</button>
+      </div>
+    </div>
+
+    <div class="ng-hud mono">
+      <span id="ng-hud-stats">6 节点 · 7 连线 · 拖拉端口自由连接 · BY GuanXuanCS</span>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,93 @@
+<!-- VIEW 1: FIRST-RUN ONBOARDING DEPLOYMENT GATE -->
+<div id="onboarding-view" class="gate-screen hidden">
+  <div class="gate-topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg>
+      </div>
+      <div>
+        <div class="row" style="gap:6px"><h1 class="brand-title">Hello 3DNeko Studio</h1><span class="frame-tag frame-tag-accent">v0.2.0 · BY GuanXuanCS</span></div>
+        <div id="ob-subtitle" class="brand-sub">首次部署检验门禁 · 全部绿灯后解锁工作台</div>
+      </div>
+    </div>
+    <div class="row">
+      <button id="ob-btn-replay" type="button" class="btn">Hello Neko</button>
+      <button id="ob-btn-lang" type="button" class="btn mono">中 / EN</button>
+      <button id="ob-btn-theme" type="button" class="btn">深 / 浅</button>
+    </div>
+  </div>
+
+  <main class="gate-main">
+    <section class="agent-prompt-box">
+      <div class="between" style="flex-wrap:wrap">
+        <h2 id="ob-ai-headline" class="agent-prompt-headline">
+          如果你是 AI Agent，请完成此 Hello 3DNeko Studio 的部署
+        </h2>
+        <button id="ob-btn-copy-guide" type="button" class="btn">
+          <svg class="ic ic-sm ic-copy" viewBox="0 0 24 24">
+            <rect class="cf" width="14" height="14" x="8" y="8" rx="2"/><path class="cb" d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+          </svg>
+          <span id="ob-copy-guide-text">复制部署指令</span>
+        </button>
+      </div>
+
+      <div class="howto-strip">
+        <span id="ob-howto-line">如何使用：请将此页面截图给你的 Agent</span>
+        <span id="ob-gate-summary" class="badge badge-warn mono">0 / 2 通过</span>
+      </div>
+
+      <pre id="ob-agent-instructions" class="prompt-code"></pre>
+    </section>
+
+    <section class="check-grid">
+      <div id="ob-card-blender" class="check-card">
+        <div class="between">
+          <div style="font-size:14px;font-weight:600" id="ob-chk1-title">1. 无头 Blender 隔离进程</div>
+          <span id="ob-chk1-badge" class="badge badge-warn">未检验</span>
+        </div>
+        <div style="font-size:12px;color:var(--fg-secondary);display:flex;flex-direction:column;gap:5px">
+          <div class="between"><span id="ob-lbl-blexe">可执行文件</span><span id="ob-bl-exe" class="mono">-</span></div>
+          <div class="between"><span id="ob-lbl-blver">版本与 Cycles</span><span id="ob-bl-ver" class="mono">-</span></div>
+        </div>
+        <div style="margin-top:auto">
+          <button id="ob-btn-probe" type="button" class="btn btn-primary btn-full">
+            <svg class="ic ic-sm ic-play" viewBox="0 0 24 24"><polygon class="pt" points="6 4 20 12 6 20 6 4"/></svg>
+            <span id="ob-btn-probe-text">立即探针校验无头 Blender</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="ob-card-agent" class="check-card">
+        <div class="between">
+          <div style="font-size:14px;font-weight:600" id="ob-chk2-title">2. 链接 Agent、选择模型与思考强度并握手</div>
+          <span id="ob-chk2-badge" class="badge badge-warn">未握手</span>
+        </div>
+        <div>
+          <label for="ob-agent-select" id="ob-lbl-agent" style="display:block;font-size:12px;color:var(--fg-secondary);margin-bottom:4px">选择 Agent</label>
+          <select id="ob-agent-select" class="select"></select>
+        </div>
+        <div id="ob-prism-mount"></div>
+        <div id="ob-hs-reply" class="hidden" style="font-size:12px;padding:8px 10px;border-radius:8px;background:var(--code-bg);border:1px solid var(--border);color:var(--fg-secondary)"></div>
+        <div class="grid-2" style="margin-top:auto">
+          <button id="ob-btn-hello" type="button" class="btn btn-primary">
+            <svg class="ic ic-sm ic-send" viewBox="0 0 24 24"><g class="sp"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></g></svg>
+            <span id="ob-btn-hello-text">握手 / 发「你好」实测</span>
+          </button>
+          <button id="ob-btn-mcp" type="button" class="btn">
+            <span id="ob-btn-mcp-text">实测 /mcp 握手</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div class="gate-footer">
+      <span id="ob-lock-hint" class="sec-text" style="font-size:13px">
+        两项部署检验全部通过后，才会解锁进入下一步。
+      </span>
+      <button id="ob-btn-enter" type="button" class="btn btn-primary btn-lg" disabled>
+        <span id="ob-btn-enter-text">全部就绪 · 进入工作台</span>
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </button>
+    </div>
+  </main>
+</div>

@@ -1,0 +1,132 @@
+<!-- LEFT RAIL -->
+<aside class="col-left">
+  <!-- N2: 2D Turnaround Studio Card -->
+  <section id="left-turnaround-card" class="panel-sec stack hidden">
+    <div class="sec-head" style="margin-bottom:0">
+      <div class="row" style="gap:6px;min-width:0"><span class="frame-tag frame-tag-accent">N2</span><h2 id="t-ta-title" class="sec-title" style="white-space:nowrap">2D 三视图制造工坊</h2></div>
+      <span class="badge badge-ok" style="font-size:10px;white-space:nowrap">40° A-Pose</span>
+    </div>
+    <div class="stack" style="gap:8px">
+      <input id="ta-file-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+      <button id="btn-ta-upload" type="button" class="left-upload-zone">
+        <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span id="t-ta-upload">上传三视图 PNG 自动切片体检</span>
+      </button>
+      <div class="row" style="gap:5px">
+        <input id="ta-local-path" class="input mono" placeholder="或填本机三视图路径..." />
+        <button id="btn-ta-ingest-path" type="button" class="btn" style="flex-shrink:0;padding:6px 10px">载入</button>
+      </div>
+      <div class="stack" style="gap:4px">
+        <label for="ta-brief" id="t-ta-brief-lbl" class="left-field-lbl">设计简报（点术语库词条可自动插入）</label>
+        <textarea id="ta-brief" class="textarea" rows="3" placeholder="例：蓝紫渐变发色二次元角色，40度开放 A-Pose，纯白底正交三视图..."></textarea>
+      </div>
+      <div class="grid-2" style="gap:6px">
+        <select id="ta-pose" class="select">
+          <option value="apose_40">40° A-Pose</option>
+          <option value="tpose">T-Pose</option>
+          <option value="prop_ortho" id="opt-ta-prop">道具正交视图</option>
+        </select>
+        <select id="ta-channel" class="select">
+          <option value="agent" id="opt-ta-agent">当前 Agent</option>
+          <option value="openai_compat" id="opt-ta-byok">BYOK 图像 API</option>
+        </select>
+      </div>
+      <div class="grid-2" style="gap:6px">
+        <button id="btn-ta-generate" type="button" class="btn btn-primary">生成三视图</button>
+        <button id="btn-ta-copy-prompt" type="button" class="btn">复制提示词</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- N3: AI 3D Modeling Console Card -->
+  <section id="left-modeling-card" class="panel-sec stack hidden">
+    <div class="sec-head" style="margin-bottom:0">
+      <div class="row" style="gap:6px"><span class="frame-tag frame-tag-accent">N3</span><h2 id="t-mod-title" class="sec-title">AI 3D 建模控制台</h2></div>
+      <span id="mod-provider-badge" class="badge mono" style="font-size:10px">-</span>
+    </div>
+    <div class="stack" style="gap:6px">
+      <div id="mod-images-summary" style="font-size:11px;color:var(--fg-secondary)">尚未绑定切片</div>
+      <div class="grid-2">
+        <select id="mod-provider" class="select">
+          <option value="rodin_cli">Hyper3D Rodin CLI</option>
+          <option value="generic_http" id="opt-mod-http">开放 HTTP 3D API</option>
+        </select>
+        <select id="mod-action" class="select">
+          <option value="generate" id="opt-mod-gen">Generate (整模)</option>
+          <option value="bang" id="opt-mod-bang">BANG (拆件)</option>
+          <option value="rigging" id="opt-mod-rig">Rigging (绑骨)</option>
+        </select>
+      </div>
+      <input id="mod-prompt" class="input" placeholder="可选：补充 3D 建模英文提示词..." />
+      <div class="grid-2">
+        <select id="mod-mode" class="select">
+          <option value="dry_run" id="opt-mod-dry" selected>通道预演 (零扣费)</option>
+          <option value="live" id="opt-mod-live">实机提交 (幂等锁)</option>
+        </select>
+        <button id="btn-mod-submit" type="button" class="btn btn-primary">执行 3D 建模</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- N4: Headless Blender Worker Card -->
+  <section class="panel-sec stack">
+    <div class="sec-head" style="margin-bottom:0">
+      <div class="row" style="gap:6px;min-width:0"><span class="frame-tag">N4</span><h2 id="t-bl-panel" class="sec-title" style="white-space:nowrap">Blender 无头实机</h2></div>
+      <button id="btn-blender-probe" type="button" class="btn" style="padding:3px 9px;font-size:11px;flex-shrink:0">探针校验</button>
+    </div>
+    <div class="bl-specs-strip">
+      <div class="bl-spec-cell">
+        <span id="t-bl-exe" class="bl-spec-k">程序</span>
+        <span id="bl-exe" class="bl-spec-v mono">-</span>
+      </div>
+      <div class="bl-spec-cell">
+        <span id="t-bl-ver" class="bl-spec-k">版本</span>
+        <span id="bl-ver" class="bl-spec-v mono">-</span>
+      </div>
+      <div class="bl-spec-cell">
+        <span id="t-bl-dev" class="bl-spec-k">Cycles</span>
+        <span id="bl-dev" class="bl-spec-v mono ok-text">-</span>
+      </div>
+    </div>
+    <div class="stack" style="gap:7px">
+      <div class="stack" style="gap:4px">
+        <label for="bl-input-path" id="t-bl-path-lbl" class="left-field-lbl">模型路径（留空则渲染内置网格）</label>
+        <input id="bl-input-path" class="input mono" placeholder="留空 = 内置网格，或填本地 .glb/.blend" />
+      </div>
+      <div class="grid-2" style="gap:6px">
+        <select id="bl-res" class="select">
+          <option value="384">384px</option>
+          <option value="512" selected>512px</option>
+          <option value="768">768px</option>
+        </select>
+        <select id="bl-spp" class="select">
+          <option value="8">8 spp</option>
+          <option value="12" selected>12 spp</option>
+          <option value="24">24 spp</option>
+        </select>
+      </div>
+      <button id="btn-blender-render" type="button" class="btn btn-soft-primary btn-full">
+        <svg class="ic ic-sm ic-play" viewBox="0 0 24 24"><polygon class="pt" points="6 4 20 12 6 20 6 4"/></svg>
+        <span id="bl-render-text">运行无头 Blender 实拍与检测</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- FLOW: Pipeline Stages Card -->
+  <section class="panel-sec">
+    <div class="sec-head">
+      <div class="row" style="gap:6px"><span class="frame-tag">FLOW</span><h2 id="t-stages" class="sec-title">管线阶段</h2></div>
+      <span id="left-stages-count" class="mono muted-text" style="font-size:12px">3</span>
+    </div>
+    <div id="left-stages" class="stack" style="gap:4px"></div>
+  </section>
+
+  <!-- SNAP: Rollback Snapshots Card -->
+  <section class="panel-sec">
+    <div class="sec-head">
+      <div class="row" style="gap:6px"><span class="frame-tag">SNAP</span><h2 id="t-snaps" class="sec-title">快照回滚点</h2></div>
+      <span id="left-snap-tag" class="mono muted-text" style="font-size:12px">S1</span>
+    </div>
+    <div id="left-snaps" class="stack" style="gap:4px"></div>
+  </section>
+</aside>

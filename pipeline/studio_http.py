@@ -18,13 +18,47 @@ from pipeline.studio_turnaround import build_turnaround_prompt
 if TYPE_CHECKING:
     from pipeline.studio_server import StudioStateManager
 
-UI_HTML_PATH = Path(__file__).resolve().parent / "studio_ui.html"
-UI_STATIC_DIR = Path(__file__).resolve().parent / "studio_ui"
+UI_ROOT_DIR = Path(__file__).resolve().parent.parent / "frontend"
+UI_HTML_PATH = UI_ROOT_DIR / "index.html"
+UI_STATIC_DIR = UI_ROOT_DIR
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_INCLUDE_RE = re.compile(r"<!--\s*@include\s+([A-Za-z0-9._/-]+)\s*-->")
 _STATIC_CONTENT_TYPES = {
     ".js": "application/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".svg": "image/svg+xml; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
 }
+
+
+def render_ui_html(index_path: Path) -> bytes:
+    """Load index.html and inline local <!-- @include views/... --> partials safely."""
+    root = index_path.resolve().parent
+    raw = index_path.read_text(encoding="utf-8")
+
+    def _replace(match: re.Match[str]) -> str:
+        rel = match.group(1)
+        parts = [p for p in rel.split("/") if p]
+        if (
+            not parts
+            or "\\" in rel
+            or rel.startswith("/")
+            or any(p in (".", "..") or not SAFE_NAME_RE.match(p) for p in parts)
+        ):
+            raise ValueError(f"Invalid UI partial include path: {rel}")
+        target = root.joinpath(*parts).resolve()
+        if root not in target.parents or not target.is_file():
+            raise FileNotFoundError(f"UI partial not found: {rel}")
+        return target.read_text(encoding="utf-8")
+
+    rendered = raw
+    for _ in range(4):
+        next_rendered = _INCLUDE_RE.sub(_replace, rendered)
+        if next_rendered == rendered:
+            break
+        rendered = next_rendered
+    return rendered.encode("utf-8")
 
 
 def make_handler(
@@ -62,15 +96,23 @@ def make_handler(
             path = parsed.path
 
             if path in ("/", "/index.html"):
-                html = ui_html_path().read_bytes()
+                html = render_ui_html(ui_html_path())
                 self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", html)
                 return
 
             if path.startswith("/static/"):
-                rel = path[len("/static/") :]
-                if rel and "/" not in rel and safe_name_re().match(rel):
+                raw_rel = path[len("/static/") :]
+                decoded_rel = urllib.parse.unquote(raw_rel)
+                parts = [p for p in decoded_rel.split("/") if p != ""]
+                if (
+                    decoded_rel
+                    and "\\" not in decoded_rel
+                    and not decoded_rel.startswith("/")
+                    and parts
+                    and all(p not in (".", "..") and safe_name_re().match(p) for p in parts)
+                ):
                     static_root = UI_STATIC_DIR.resolve()
-                    target = (static_root / rel).resolve()
+                    target = static_root.joinpath(*parts).resolve()
                     ctype = _STATIC_CONTENT_TYPES.get(target.suffix.lower())
                     if ctype and static_root in target.parents and target.is_file():
                         self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes())

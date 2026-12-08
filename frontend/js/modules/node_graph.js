@@ -1,9 +1,9 @@
 /* Hello 3DNeko Studio — Free Interactive Modular Node & Port Graph Workbench (Zero-CDN) */
-(function () {
-  const app = window.StudioApp;
-  if (!app) return;
 
-  const PORT_KIND_COLORS = {
+import { StudioAPI } from '../core/api.js';
+import { StudioApp as app, onRender } from '../core/store.js';
+
+const PORT_KIND_COLORS = {
     any: '#94a3b8',
     prompt: '#a78bfa',
     image: '#38bdf8',
@@ -206,21 +206,18 @@
   }
 
   function persistLayout() {
-    app.api('/api/graph/layout', {
-      method: 'POST',
-      body: JSON.stringify({
-        nodes: state.positions,
-        custom_nodes: state.customNodes,
-        node_ports: state.nodePorts,
-        edges: state.edges,
-        edges_customized: state.edgesCustomized,
-        custom_edges: state.edges.filter((e) => e.custom).map((e) => ({
-          from: e.from,
-          fromPort: e.fromPort,
-          to: e.to,
-          toPort: e.toPort,
-        })),
-      }),
+    StudioAPI.saveGraphLayout({
+      nodes: state.positions,
+      custom_nodes: state.customNodes,
+      node_ports: state.nodePorts,
+      edges: state.edges,
+      edges_customized: state.edgesCustomized,
+      custom_edges: state.edges.filter((e) => e.custom).map((e) => ({
+        from: e.from,
+        fromPort: e.fromPort,
+        to: e.to,
+        toPort: e.toPort,
+      })),
     }).catch(() => {});
   }
 
@@ -435,8 +432,8 @@
         code: 'N6',
         accent: '#34d399',
         title: isEn ? 'Approval Gate & Delivery' : '人工审核门与锁定交付',
-        status: st && st.status === 'done' ? 'done' : (checks.length && passedChecks === checks.length ? 'review' : 'idle'),
-        statusText: st && st.status === 'done' ? (isEn ? 'Locked' : '已锁定') : `${passedChecks}/${checks.length}`,
+        status: st && (st.status === 'passed' || st.status === 'done') ? 'done' : (checks.length && passedChecks === checks.length ? 'review' : 'idle'),
+        statusText: st && (st.status === 'passed' || st.status === 'done') ? (isEn ? 'Locked' : '已锁定') : `${passedChecks}/${checks.length}`,
         thumb: '',
         rows: [
           [isEn ? 'Stage' : '当前阶段', `${st.short}${(() => { const enMap = { s0_2d: '2D Turnaround', s1_gen: 'AI 3D Gen', s2_mesh: 'Retopo & Clean', s3_tex: 'UV & Material', s4_qc: 'Rig & Final QC', s1: 'Mesh & Retopo', s2: 'UV & Material', s3: 'Rig & Delivery' }; const lbl = isEn ? (enMap[st.id] || st.label) : st.label; return lbl ? ' · ' + lbl : ''; })()}`],
@@ -1498,7 +1495,8 @@
     });
   }
 
-  app.onRender((S, st) => renderGraph(S, st));
+export function initNodeGraph() {
+  onRender((S, st) => renderGraph(S, st));
   bindCanvasControls();
   setTimeout(fitCanvas, 90);
-})();
+}
