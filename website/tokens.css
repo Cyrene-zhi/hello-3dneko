@@ -1,0 +1,111 @@
+@font-face {
+  font-family: "Orbitron";
+  src: url("./assets/fonts/orbitron-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Spacing scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* Type scale */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5625rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-display-s: clamp(2rem, 3.4vw + 0.5rem, 3.25rem);
+  --text-display: clamp(2.35rem, 4.1vw + 0.75rem, 4.35rem);
+  --text-section: clamp(1.85rem, 2.3vw + 0.85rem, 3rem);
+  --text-title: clamp(1.15rem, 0.65vw + 0.85rem, 1.45rem);
+  --text-lead: clamp(1.05rem, 0.32vw + 0.95rem, 1.25rem);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 240ms;
+  --dur-long: 680ms;
+  --dur-cinema: 1100ms;
+  --dur-scan: 7.5s;
+  --dur-kenburns: 18s;
+  --dur-signal: 3.4s;
+
+  /* Layout */
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --section-gap-s: 96px;
+  --section-gap: 132px;
+  --section-gap-l: 164px;
+  --banner-height: 68px;
+
+  /* Z-index layers */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+
+  /* Midnight OKLCH color tokens (single azure accent, zero pure black/white) */
+  --color-paper: oklch(13% 0.046 264);
+  --color-paper-2: oklch(17.5% 0.05 264);
+  --color-paper-3: oklch(22% 0.054 264);
+  --color-ink: oklch(95% 0.016 250);
+  --color-ink-2: oklch(86% 0.045 245);
+  --color-muted: oklch(72% 0.038 256);
+  --color-rule: oklch(28% 0.055 264);
+  --color-rule-2: oklch(39% 0.058 262);
+  --color-accent: oklch(80% 0.115 228);
+  --color-accent-2: oklch(60% 0.105 234);
+  --color-accent-ink: oklch(15% 0.048 264);
+  --color-focus: oklch(85% 0.12 226);
+  --color-error: oklch(72% 0.15 27);
+  --color-success: oklch(76% 0.13 150);
+
+  /* Derived translucent cinema optical tokens */
+  --color-nav-bg: color-mix(in oklab, var(--color-paper) 84%, transparent);
+  --color-bloom-a: color-mix(in oklab, var(--color-accent) 13%, transparent);
+  --color-bloom-b: color-mix(in oklab, var(--color-accent-2) 11%, transparent);
+  --color-grid-line: color-mix(in oklab, var(--color-ink) 5%, transparent);
+  --color-frame-edge: color-mix(in oklab, var(--color-ink) 12%, transparent);
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-accent-beam: color-mix(in oklab, var(--color-accent) 42%, transparent);
+  --color-veil-dark: color-mix(in oklab, var(--color-paper) 78%, transparent);
+  --color-veil-mid: color-mix(in oklab, var(--color-paper) 34%, transparent);
+  --color-shadow-deep: color-mix(in oklab, var(--color-paper) 86%, oklch(5% 0.03 264));
+
+  /* Typography */
+  --font-display: "Mona Sans", "PingFang SC", "Microsoft YaHei UI", ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-display);
+  --font-brand: "Orbitron", var(--font-display);
+  --font-code: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+
+  /* Geometry */
+  --radius-card: 0;
+  --radius-pill: 0;
+  --rule-hair: 1px;
+  --shadow-card: 0 28px 56px -24px var(--color-shadow-deep);
+  --tracking-display: -0.02em;
+  --display-weight: 300;
+  --display-stretch: 118%;
+}

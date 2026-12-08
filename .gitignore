@@ -49,3 +49,13 @@ build/
 venv/
 .DS_Store
 Thumbs.db
+
+# Official static website assets and design tokens
+!website/tokens.css
+!website/assets/
+!website/assets/cinematic/
+!website/assets/cinematic/*.png
+!website/assets/cinematic/*.jpg
+!website/assets/showcase/
+!website/assets/showcase/*.png
+!website/assets/showcase/*.jpg
