@@ -32,6 +32,10 @@ JOB_LOG_TAIL_LIMIT = 40
 JOB_LOG_LINE_MAX_CHARS = 300
 
 
+class StageEditError(ValueError):
+    """A stage-edit validation or lifecycle guard error with a stable localizable code."""
+
+
 def _validate_asset_path(raw_path: str) -> Path:
     if not isinstance(raw_path, str) or not raw_path.strip():
         raise ValueError("Asset path is required")
@@ -243,6 +247,31 @@ class StudioJobs:
 
     _RETOPO_NON_TERMINAL_PHASES = frozenset({"queued", "initializing", "baseline_ready", "running_iteration"})
 
+    def _fail_stage_job(self, job: dict[str, Any], error_msg: str = "") -> None:
+        with self._lock:
+            if job.get("status") not in {"queued", "running"}:
+                return
+            job["status"] = "failed"
+            job["finished_at"] = now_iso()
+            if error_msg:
+                job["error"] = error_msg[:600]
+            progress = job.get("progress")
+            if isinstance(progress, dict):
+                progress["phase"] = "failed"
+            else:
+                job["progress"] = {"phase": "failed"}
+            self.broadcast("state", self.snapshot_state())
+
+    def _finish_stage_process(self, job_id: str, proc: subprocess.Popen[Any]) -> None:
+        poll_fn = getattr(proc, "poll", None)
+        if callable(poll_fn) and poll_fn() is None:
+            _terminate_process_tree(proc)
+            wait_fn = getattr(proc, "wait", None)
+            if callable(wait_fn):
+                wait_fn()
+        with self._lock:
+            self._active_procs.pop(job_id, None)
+
     def has_job(self, job_id: str) -> bool:
         jid = str(job_id or "").strip()
         if not jid:
@@ -304,57 +333,62 @@ class StudioJobs:
         *,
         fallback_stage_asset: bool = False,
     ) -> dict[str, Any]:
+        res_i = _check_int_param("res", res, min_val=256, max_val=1024)
+        samples_i = _check_int_param("samples", samples, min_val=4, max_val=64)
+        blender_path = self._resolve_blender()
+
         with self._lock:
-            sid = self._resolve_stage_locked(stage_id)
+            sid = str(stage_id).strip() if stage_id is not None and str(stage_id).strip() else self.active_stage
+            if sid not in self.stages:
+                raise StageEditError("stageNotFound")
             cleaned_input = str(input_path or "").strip()
             if not cleaned_input and fallback_stage_asset:
                 cleaned_input = str(self.stages[sid].get("asset_path") or "").strip()
-        res_i = _check_int_param("res", res, min_val=256, max_val=1024)
-        samples_i = _check_int_param("samples", samples, min_val=4, max_val=64)
-        resolved_input: Path | None = _validate_asset_path(cleaned_input) if cleaned_input else None
+            run_id = f"render_{sid}_{uuid.uuid4().hex[:6]}"
+            out_dir = self.workspace_dir / "renders" / run_id
+            job: dict[str, Any] = {
+                "id": run_id,
+                "kind": "blender_preview",
+                "stage_id": sid,
+                "status": "running",
+                "input_path": "",
+                "work_dir": str(out_dir),
+                "started_at": now_iso(),
+                "finished_at": None,
+                "progress": {"phase": "running", "res": res_i, "samples": samples_i},
+                "result": None,
+                "error": None,
+                "log_tail": [],
+            }
+            self.jobs[run_id] = job
 
-        blender_path = self._resolve_blender()
-        run_id = f"render_{sid}_{uuid.uuid4().hex[:6]}"
-        out_dir = self.workspace_dir / "renders" / run_id
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        cmd = [
-            blender_path,
-            "--background",
-            "--factory-startup",
-            "--python-exit-code",
-            "1",
-            "--python",
-            str(self._preview_worker_script()),
-            "--",
-            "--action",
-            "render-preview",
-            "--out",
-            str(out_dir),
-            "--res",
-            str(res_i),
-            "--samples",
-            str(samples_i),
-        ]
-        if resolved_input is not None:
-            cmd.extend(["--input", str(resolved_input)])
-
-        job: dict[str, Any] = {
-            "id": run_id,
-            "kind": "blender_preview",
-            "stage_id": sid,
-            "status": "running",
-            "input_path": str(resolved_input) if resolved_input is not None else "",
-            "work_dir": str(out_dir),
-            "started_at": now_iso(),
-            "finished_at": None,
-            "progress": {"phase": "running", "res": res_i, "samples": samples_i},
-            "result": None,
-            "error": None,
-            "log_tail": [],
-        }
-
+        resolved_input: Path | None = None
         try:
+            resolved_input = _validate_asset_path(cleaned_input) if cleaned_input else None
+            with self._lock:
+                job["input_path"] = str(resolved_input) if resolved_input is not None else ""
+            out_dir.mkdir(parents=True, exist_ok=True)
+            cmd = [
+                blender_path,
+                "--background",
+                "--factory-startup",
+                "--python-exit-code",
+                "1",
+                "--python",
+                str(self._preview_worker_script()),
+                "--",
+                "--action",
+                "render-preview",
+                "--out",
+                str(out_dir),
+                "--res",
+                str(res_i),
+                "--samples",
+                str(samples_i),
+            ]
+            if resolved_input is not None:
+                cmd.extend(["--input", str(resolved_input)])
+
             proc = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -364,45 +398,37 @@ class StudioJobs:
                 errors="replace",
                 **_popen_session_kwargs(),
             )
-        except Exception as exc:
-            job["status"] = "failed"
-            job["finished_at"] = now_iso()
-            job["progress"] = {"phase": "failed", "res": res_i, "samples": samples_i}
-            job["error"] = str(exc)[:600]
             with self._lock:
-                self.jobs[run_id] = job
+                self._active_procs[run_id] = proc
+                initial_job_copy = self._sanitize_job(job)
+        except Exception as exc:
+            self._fail_stage_job(job, str(exc))
             self.add_log("ERROR", f"[{run_id}] 启动无头 Blender 渲染进程失败: {exc}")
-            self.broadcast("state", self.snapshot_state())
             raise
-
-        with self._lock:
-            self.jobs[run_id] = job
-            self._active_procs[run_id] = proc
-            if resolved_input is not None and sid in self.stages:
-                self.stages[sid]["asset_path"] = str(resolved_input)
-            initial_job_copy = self._sanitize_job(job)
 
         source_label = resolved_input.name if resolved_input is not None else "内置开源 Demo 3D 网格"
         self.add_log("BLENDER", f"[{run_id}] 启动无头 Blender 渲染 ({source_label}, {res_i}px, {samples_i} spp)...")
         self.broadcast("state", self.snapshot_state())
 
         def _worker() -> dict[str, Any]:
-            assert proc.stdout is not None
             try:
-                for raw in proc.stdout:
-                    line = raw.strip()
-                    if not line:
-                        continue
-                    with self._lock:
-                        _append_job_log_locked(job, line)
-                    if any(tok in line for tok in ("Saved:", "Error", "Traceback", "Cycles", "Blender ")):
-                        self.add_log("BLENDER", line[:240])
+                assert proc.stdout is not None
+                try:
+                    for raw in proc.stdout:
+                        line = raw.strip()
+                        if not line:
+                            continue
+                        with self._lock:
+                            _append_job_log_locked(job, line)
+                        if any(tok in line for tok in ("Saved:", "Error", "Traceback", "Cycles", "Blender ")):
+                            self.add_log("BLENDER", line[:240])
+                finally:
+                    proc.stdout.close()
+                rc = proc.wait()
             finally:
-                proc.stdout.close()
+                self._finish_stage_process(run_id, proc)
 
-            rc = proc.wait()
             with self._lock:
-                self._active_procs.pop(run_id, None)
                 was_cancelled = job.get("status") == "cancelled"
 
             if was_cancelled:
@@ -438,6 +464,8 @@ class StudioJobs:
                     self.blender_info["probed"] = True
                     self.blender_info["last_probe_at"] = now_iso()
                     if sid in self.stages:
+                        if resolved_input is not None:
+                            self.stages[sid]["asset_path"] = str(resolved_input)
                         self.stages[sid]["latest_render"] = render_bundle
                         s = report.get("summary", {})
                         self.stages[sid]["metrics"] = [
@@ -460,19 +488,18 @@ class StudioJobs:
                 self.broadcast("state", self.snapshot_state())
                 return render_bundle
 
-            with self._lock:
-                if job.get("status") != "cancelled":
-                    job["status"] = "failed"
-                    job["finished_at"] = now_iso()
-                    job["progress"] = {"phase": "failed", "res": res_i, "samples": samples_i}
-                    job["error"] = f"Blender render failed with exit code {rc}"
+            self._fail_stage_job(job, f"Blender render failed with exit code {rc}")
             self.add_log("ERROR", f"[{run_id}] 无头 Blender 渲染退出码 {rc}")
-            self.broadcast("state", self.snapshot_state())
             raise RuntimeError(f"Blender render failed with exit code {rc}")
 
         if sync:
             return _worker()
-        threading.Thread(target=lambda: _safe_run(_worker), daemon=True).start()
+        try:
+            threading.Thread(target=lambda: _safe_run(_worker), daemon=True).start()
+        except Exception as exc:
+            self._finish_stage_process(run_id, proc)
+            self._fail_stage_job(job, str(exc))
+            raise
         return initial_job_copy
 
     def start_triage(
@@ -483,30 +510,38 @@ class StudioJobs:
         sync: bool = True,
     ) -> dict[str, Any]:
         with self._lock:
-            sid = self._resolve_stage_locked(stage_id)
+            sid = str(stage_id).strip() if stage_id is not None and str(stage_id).strip() else self.active_stage
+            if sid not in self.stages:
+                raise StageEditError("stageNotFound")
             raw_input = str(input_path or "").strip() or str(self.stages[sid].get("asset_path") or "").strip()
-        resolved_input = _validate_asset_path(raw_input)
-
-        run_id = f"triage_{sid}_{uuid.uuid4().hex[:6]}"
-        out_dir = self.workspace_dir / "triage" / run_id
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        job: dict[str, Any] = {
-            "id": run_id,
-            "kind": "triage",
-            "stage_id": sid,
-            "status": "running",
-            "input_path": str(resolved_input),
-            "work_dir": str(out_dir),
-            "started_at": now_iso(),
-            "finished_at": None,
-            "progress": {"phase": "running"},
-            "result": None,
-            "error": None,
-            "log_tail": [],
-        }
-        with self._lock:
+            run_id = f"triage_{sid}_{uuid.uuid4().hex[:6]}"
+            out_dir = self.workspace_dir / "triage" / run_id
+            job: dict[str, Any] = {
+                "id": run_id,
+                "kind": "triage",
+                "stage_id": sid,
+                "status": "running",
+                "input_path": raw_input,
+                "work_dir": str(out_dir),
+                "started_at": now_iso(),
+                "finished_at": None,
+                "progress": {"phase": "running"},
+                "result": None,
+                "error": None,
+                "log_tail": [],
+            }
             self.jobs[run_id] = job
+
+        try:
+            resolved_input = _validate_asset_path(raw_input)
+            with self._lock:
+                job["input_path"] = str(resolved_input)
+            out_dir.mkdir(parents=True, exist_ok=True)
+        except Exception as exc:
+            self._fail_stage_job(job, str(exc))
+            raise
+
+        with self._lock:
             initial_job_copy = self._sanitize_job(job)
 
         def _worker() -> dict[str, Any]:
@@ -537,19 +572,17 @@ class StudioJobs:
                 self.broadcast("state", self.snapshot_state())
                 return {"job": job_copy, "profile": profile}
             except Exception as exc:
-                with self._lock:
-                    if job.get("status") != "cancelled":
-                        job["status"] = "failed"
-                        job["finished_at"] = now_iso()
-                        job["progress"] = {"phase": "failed"}
-                        job["error"] = str(exc)[:600]
+                self._fail_stage_job(job, str(exc))
                 self.add_log("ERROR", f"[{run_id}] 资产分类失败: {exc}")
-                self.broadcast("state", self.snapshot_state())
                 raise
 
         if sync:
             return _worker()
-        threading.Thread(target=lambda: _safe_run(_worker), daemon=True).start()
+        try:
+            threading.Thread(target=lambda: _safe_run(_worker), daemon=True).start()
+        except Exception as exc:
+            self._fail_stage_job(job, str(exc))
+            raise
         return initial_job_copy
 
     def _inspect_retopo_progress_safe(self, work_dir: Path, max_iters: int) -> dict[str, Any] | None:
@@ -665,11 +698,6 @@ class StudioJobs:
         pymeshlab_operation: str | None = None,
         dry_run: bool = False,
     ) -> dict[str, Any]:
-        with self._lock:
-            sid = self._resolve_stage_locked(stage_id)
-            raw_input = str(input_path or "").strip() or str(self.stages[sid].get("asset_path") or "").strip()
-        resolved_input = _validate_asset_path(raw_input)
-
         max_iters_i = _check_int_param("max_iters", max_iters, min_val=1, max_val=12)
         min_faces_i = _check_int_param("min_faces", min_faces, min_val=1) if min_faces is not None else None
         max_faces_i = _check_int_param("max_faces", max_faces, min_val=1) if max_faces is not None else None
@@ -694,53 +722,62 @@ class StudioJobs:
         if not isinstance(dry_run, bool):
             raise ValueError("Parameter 'dry_run' must be a boolean")
 
-        run_id = f"retopo_{sid}_{uuid.uuid4().hex[:6]}"
-        work_dir = self.workspace_dir / "retopo" / run_id
-        work_dir.mkdir(parents=True, exist_ok=True)
-        cmd = _build_retopo_cmd(
-            resolved_input,
-            work_dir,
-            max_iters=max_iters_i,
-            min_faces=min_faces_i,
-            max_faces=max_faces_i,
-            min_quad_ratio=min_quad_f,
-            min_valence4_ratio=min_val4_f,
-            pymeshlab_operation=pymeshlab_op,
-            dry_run=dry_run,
-        )
-
-        env = dict(os.environ)
-        env["PYTHONIOENCODING"] = "utf-8"
-        env["PYTHONUNBUFFERED"] = "1"
-        if self.blender_exe:
-            env["HELLO_3DNEKO_BLENDER_EXE"] = self.blender_exe
-
-        job: dict[str, Any] = {
-            "id": run_id,
-            "kind": "retopo",
-            "stage_id": sid,
-            "status": "running",
-            "input_path": str(resolved_input),
-            "work_dir": str(work_dir),
-            "max_iters": max_iters_i,
-            "dry_run": dry_run,
-            "started_at": now_iso(),
-            "finished_at": None,
-            "progress": {
-                "phase": "queued",
-                "current_iter": 0,
-                "completed_iters": 0,
+        with self._lock:
+            sid = str(stage_id).strip() if stage_id is not None and str(stage_id).strip() else self.active_stage
+            if sid not in self.stages:
+                raise StageEditError("stageNotFound")
+            raw_input = str(input_path or "").strip() or str(self.stages[sid].get("asset_path") or "").strip()
+            run_id = f"retopo_{sid}_{uuid.uuid4().hex[:6]}"
+            work_dir = self.workspace_dir / "retopo" / run_id
+            job: dict[str, Any] = {
+                "id": run_id,
+                "kind": "retopo",
+                "stage_id": sid,
+                "status": "running",
+                "input_path": raw_input,
+                "work_dir": str(work_dir),
                 "max_iters": max_iters_i,
-                "latest_strategy": "",
-                "best_score": None,
-                "attempts": [],
-            },
-            "result": None,
-            "error": None,
-            "log_tail": [],
-        }
+                "dry_run": dry_run,
+                "started_at": now_iso(),
+                "finished_at": None,
+                "progress": {
+                    "phase": "queued",
+                    "current_iter": 0,
+                    "completed_iters": 0,
+                    "max_iters": max_iters_i,
+                    "latest_strategy": "",
+                    "best_score": None,
+                    "attempts": [],
+                },
+                "result": None,
+                "error": None,
+                "log_tail": [],
+            }
+            self.jobs[run_id] = job
 
         try:
+            resolved_input = _validate_asset_path(raw_input)
+            with self._lock:
+                job["input_path"] = str(resolved_input)
+            work_dir.mkdir(parents=True, exist_ok=True)
+            cmd = _build_retopo_cmd(
+                resolved_input,
+                work_dir,
+                max_iters=max_iters_i,
+                min_faces=min_faces_i,
+                max_faces=max_faces_i,
+                min_quad_ratio=min_quad_f,
+                min_valence4_ratio=min_val4_f,
+                pymeshlab_operation=pymeshlab_op,
+                dry_run=dry_run,
+            )
+
+            env = dict(os.environ)
+            env["PYTHONIOENCODING"] = "utf-8"
+            env["PYTHONUNBUFFERED"] = "1"
+            if self.blender_exe:
+                env["HELLO_3DNEKO_BLENDER_EXE"] = self.blender_exe
+
             proc = subprocess.Popen(
                 cmd,
                 cwd=str(REPO_ROOT),
@@ -752,21 +789,13 @@ class StudioJobs:
                 env=env,
                 **_popen_session_kwargs(),
             )
-        except Exception as exc:
-            job["status"] = "failed"
-            job["finished_at"] = now_iso()
-            job["progress"]["phase"] = "failed"
-            job["error"] = str(exc)[:600]
             with self._lock:
-                self.jobs[run_id] = job
+                self._active_procs[run_id] = proc
+                initial_copy = self._sanitize_job(job)
+        except Exception as exc:
+            self._fail_stage_job(job, str(exc))
             self.add_log("ERROR", f"[{run_id}] 启动重拓扑子进程失败: {exc}")
-            self.broadcast("state", self.snapshot_state())
             raise
-
-        with self._lock:
-            self.jobs[run_id] = job
-            self._active_procs[run_id] = proc
-            initial_copy = self._sanitize_job(job)
 
         mode_label = "dry-run" if dry_run else f"max_iters={max_iters_i}"
         self.add_log("RETOPO", f"[{run_id}] 启动受控重拓扑子进程 ({resolved_input.name}, {mode_label})...")
@@ -792,21 +821,20 @@ class StudioJobs:
                     proc.stdout.close()
 
                 rc = proc.wait()
-                with self._lock:
-                    self._active_procs.pop(run_id, None)
+                self._finish_stage_process(run_id, proc)
                 self._finalize_retopo_job(run_id, job, work_dir, max_iters_i, rc, captured_lines)
             except Exception as exc:
-                with self._lock:
-                    self._active_procs.pop(run_id, None)
-                    if job.get("status") != "cancelled":
-                        job["status"] = "failed"
-                        job["finished_at"] = now_iso()
-                        job["progress"]["phase"] = "failed"
-                        job["error"] = str(exc)[:600]
+                self._finish_stage_process(run_id, proc)
+                self._fail_stage_job(job, str(exc))
                 self.add_log("ERROR", f"[{run_id}] 重拓扑监控线程异常: {exc}")
             self.broadcast("state", self.snapshot_state())
 
-        threading.Thread(target=_stream_retopo, daemon=True).start()
+        try:
+            threading.Thread(target=_stream_retopo, daemon=True).start()
+        except Exception as exc:
+            self._finish_stage_process(run_id, proc)
+            self._fail_stage_job(job, str(exc))
+            raise
         return initial_copy
 
     def get_job_status(
@@ -870,21 +898,20 @@ class StudioJobs:
 
     def cancel_job(self, job_id: str) -> bool:
         with self._lock:
-            proc = self._active_procs.pop(job_id, None)
-            if proc is None:
+            proc = self._active_procs.get(job_id)
+            job = self.jobs.get(job_id)
+            if proc is None or job is None or job.get("status") != "running":
                 return False
             poll_fn = getattr(proc, "poll", None)
             if callable(poll_fn) and poll_fn() is not None:
                 return False
-            if job_id in self.jobs:
-                job = self.jobs[job_id]
-                job["status"] = "cancelled"
-                job["finished_at"] = now_iso()
-                progress = job.get("progress")
-                if isinstance(progress, dict):
-                    progress["phase"] = "cancelled"
-                else:
-                    job["progress"] = {"phase": "cancelled"}
+            job["status"] = "cancelled"
+            job["finished_at"] = now_iso()
+            progress = job.get("progress")
+            if isinstance(progress, dict):
+                progress["phase"] = "cancelled"
+            else:
+                job["progress"] = {"phase": "cancelled"}
         _terminate_process_tree(proc)
         self.add_log("CANCEL", f"已中止运行中的任务：{job_id}")
         self.broadcast("state", self.snapshot_state())

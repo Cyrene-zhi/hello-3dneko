@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pipeline.studio_glossary import search_glossary
+from pipeline.studio_jobs import StageEditError
 from pipeline.studio_turnaround import build_turnaround_prompt
 
 if TYPE_CHECKING:
@@ -275,6 +276,10 @@ def make_handler(
                     self._send_json(HTTPStatus.OK, manager.select_stage(str(body.get("stage_id", ""))))
                     return
 
+                if path == "/api/stages":
+                    self._send_json(HTTPStatus.CREATED, manager.create_stage(body))
+                    return
+
                 if path == "/api/workflow/preset":
                     self._send_json(HTTPStatus.OK, manager.apply_workflow_preset(str(body.get("preset", ""))))
                     return
@@ -468,6 +473,9 @@ def make_handler(
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+            except StageEditError as exc:
+                status = HTTPStatus.NOT_FOUND if str(exc) == "stageNotFound" else HTTPStatus.BAD_REQUEST
+                self._send_json(status, {"error": str(exc)})
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
@@ -476,12 +484,19 @@ def make_handler(
             path = parsed.path
             try:
                 body = self._read_json()
+                if path.startswith("/api/stages/"):
+                    stage_id = urllib.parse.unquote(path.removeprefix("/api/stages/"))
+                    self._send_json(HTTPStatus.OK, manager.update_stage(stage_id, body))
+                    return
                 if path.startswith("/api/tickets/"):
                     parts = path[len("/api/tickets/") :].split("/")
                     if len(parts) == 2:
                         self._send_json(HTTPStatus.OK, manager.update_ticket(parts[0], parts[1], body))
                         return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+            except StageEditError as exc:
+                status = HTTPStatus.NOT_FOUND if str(exc) == "stageNotFound" else HTTPStatus.BAD_REQUEST
+                self._send_json(status, {"error": str(exc)})
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
@@ -489,6 +504,10 @@ def make_handler(
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             try:
+                if path.startswith("/api/stages/"):
+                    stage_id = urllib.parse.unquote(path.removeprefix("/api/stages/"))
+                    self._send_json(HTTPStatus.OK, manager.delete_stage(stage_id))
+                    return
                 if path.startswith("/api/tickets/"):
                     parts = path[len("/api/tickets/") :].split("/")
                     if len(parts) == 2:
@@ -499,6 +518,9 @@ def make_handler(
                     self._send_json(HTTPStatus.OK, {"deleted": manager.delete_custom_agent(aid)})
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
+            except StageEditError as exc:
+                status = HTTPStatus.NOT_FOUND if str(exc) == "stageNotFound" else HTTPStatus.CONFLICT
+                self._send_json(status, {"error": str(exc)})
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 

@@ -27,7 +27,38 @@ export const ui = {
   lastY: 0,
   dragMoved: false,
   time: 0,
+  lastRenderedStage: null,
 };
+
+const PRESET_DEFAULT_TITLES = {
+  s1: 'S1',
+  s2: 'S2',
+  s3: 'S3',
+  s0_2d: '2D 三视图定型',
+  s1_gen: 'AI 3D 建模生成',
+  s2_mesh: '几何重拓扑与清理',
+  s3_tex: 'UV 烘焙与高清精修',
+  s4_qc: '绑骨物理与导出终验',
+};
+
+export function isCustomStageTitle(stage) {
+  if (!stage) return false;
+  const title = String(stage.title || '').trim();
+  if (!title) return false;
+  const def = PRESET_DEFAULT_TITLES[stage.id];
+  if (!def) return true;
+  return title !== def;
+}
+
+export function getStageDisplayTitle(stage) {
+  if (!stage) return '';
+  if (isCustomStageTitle(stage)) return stage.title || stage.short || stage.id;
+  const stNames = t('stageNames');
+  if (stNames && Object.prototype.hasOwnProperty.call(stNames, stage.id) && stNames[stage.id]) {
+    return stNames[stage.id];
+  }
+  return stage.title || stage.short || stage.id;
+}
 
 export const t = (key) => translate(ui.lang, key);
 
@@ -151,6 +182,13 @@ export function emitSSE(eventName, payload) {
 export function renderAll() {
   const S = ui.serverState;
   if (!S) return;
+  if (ui.lastRenderedStage && !Object.hasOwn(S.stages, ui.lastRenderedStage)) {
+    ui.pendingPin = null;
+    ui.focusedTicketId = null;
+    if ($('pin-note')) $('pin-note').value = '';
+    $('pin-composer')?.classList.add('hidden');
+  }
+  ui.lastRenderedStage = S.active_stage;
   ui.lang = S.lang === 'en' ? 'en' : 'zh';
   applyStaticI18n(ui.lang);
 

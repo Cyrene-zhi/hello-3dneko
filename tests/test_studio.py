@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -14,8 +15,10 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
+from unittest.mock import MagicMock, patch
 
 from pipeline.config import DEFAULT_BLENDER_EXE, REPO_ROOT, require_blender
 from pipeline.studio_mcp import process_mcp_line
@@ -144,6 +147,9 @@ class StudioCliTests(unittest.TestCase):
 class StudioServerTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
+        self._start_server()
+
+    def _start_server(self) -> None:
         self.server, self.manager = create_studio_server(
             host="127.0.0.1",
             port=0,
@@ -153,11 +159,24 @@ class StudioServerTests(unittest.TestCase):
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
-    def tearDown(self) -> None:
+    def _stop_server(self) -> None:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=3)
+
+    def tearDown(self) -> None:
+        self._stop_server()
         self._tmp.cleanup()
+
+    def _stage_req(self, path: str, method: str = "GET", **body: object) -> tuple[int, dict]:
+        return _req(self.base_url + path, method, body if method in {"POST", "PATCH"} else None)
+
+    def _assert_stage_delete_error(self, sid: str, key: str) -> None:
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            self._stage_req(f"/api/stages/{sid}", "DELETE")
+        with err.exception as response:
+            self.assertEqual(response.code, 409)
+            self.assertEqual(json.load(response), {"error": key})
 
     def test_state_custom_agent_tickets_and_mcp_rpc(self) -> None:
         code, state = _req(f"{self.base_url}/api/state")
@@ -1589,6 +1608,342 @@ class StudioServerTests(unittest.TestCase):
         with urllib.request.urlopen(f"{self.base_url}/static/js/modules/node_graph.js", timeout=10) as resp:
             self.assertEqual(resp.status, 200)
             self.assertIn(b"DEFAULT_EDGES", resp.read())
+
+    def test_edit_then_use_old_and_new_tickets(self) -> None:
+        _, old = self._stage_req("/api/tickets", "POST", stage_id="s1", note="before")
+        title, note = "建模检查 <b>test</b>", "Check <b>notes</b>"
+        _, stage = self._stage_req("/api/stages/%731", "PATCH", title=title, note=note)
+        self.assertEqual((stage["id"], stage["short"], stage["title"], stage["note"]), ("s1", "S1", title, note))
+        self._stage_req("/api/stage/select", "POST", stage_id="s2")
+        self._stage_req("/api/stage/select", "POST", stage_id="s1")
+        _, new = self._stage_req("/api/tickets", "POST", note="after")
+        for ticket in (old, new):
+            self.assertTrue(ticket["id"].startswith("S1-"))
+            _, updated = self._stage_req(f"/api/tickets/s1/{ticket['id']}", "PATCH", note="checked")
+            self.assertEqual(updated["note"], "checked")
+        _, dispatched = self._stage_req("/api/dispatch", "POST", agent_id="manual_pack", stage_id="s1", mode="dry_run")
+        self.assertEqual(dispatched["payload"]["stage_title"], title)
+        self.assertEqual(dispatched["payload"]["stage_note"], note)
+        self.assertIn(title, dispatched["prompt"])
+        self.assertIn(note, dispatched["prompt"])
+        tickets = self._mcp_call("studio_list_tickets", {"stage_id": "s1"}, req_id=1)["tickets"]
+        self.assertEqual([t["id"] for t in tickets], [old["id"], new["id"]])
+        self._stage_req("/api/gate", "POST", stage_id="s1", decision="approve")
+        logs = self._stage_req("/api/state")[1]["logs"]
+        for tag in ("STAGE", "GATE"):
+            self.assertTrue(any(log["tag"] == tag and title in log["msg"] and note in log["msg"] for log in logs))
+        for ticket in (old, new):
+            self.assertTrue(self._stage_req(f"/api/tickets/s1/{ticket['id']}", "DELETE")[1]["deleted"])
+
+    def test_custom_stages_and_selection_survive_restart(self) -> None:
+        code, stage = self._stage_req("/api/stages", "POST", name="Review", note="draft")
+        self.assertEqual(code, 201)
+        self.assertEqual((stage["id"], stage["short"]), ("s4", "S4"))
+        _, second = self._stage_req("/api/stages", "POST", title="Next")
+        self.assertNotEqual(second["short"], stage["short"])
+        self._stage_req("/api/stages/s4", "PATCH", note="updated")
+        self._stage_req("/api/stages/s1", "PATCH", title="Renamed")
+        self._stage_req("/api/stage/select", "POST", stage_id="s4")
+        self._stop_server()
+        self._start_server()
+        state = self._stage_req("/api/state")[1]
+        self.assertEqual(list(state["stages"]), ["s1", "s2", "s3", "s4", "s5"])
+        self.assertEqual(state["active_stage"], "s4")
+        self.assertEqual(state["stages"]["s1"]["title"], "Renamed")
+        self.assertEqual((state["stages"]["s4"]["title"], state["stages"]["s4"]["note"]), ("Review", "updated"))
+
+    def test_legacy_history_and_missing_active_stage(self) -> None:
+        self._stop_server()
+        history = {
+            "tickets": [{"id": "old"}],
+            "latest_render": {"source": "demo"},
+            "snapshots": [{"name": "original"}],
+            "metrics": [{"label": "Faces"}],
+            "gate_checks": [{"text": "Approved", "ok": True}],
+        }
+        path = Path(self._tmp.name) / "studio_state.json"
+        path.write_text(json.dumps({"active_stage": "missing", "stages": {"s2": history}}), encoding="utf-8")
+        self._start_server()
+        state = self._stage_req("/api/state")[1]
+        self.assertEqual(list(state["stages"]), ["s2"])
+        self.assertEqual(state["active_stage"], "s2")
+        stage = state["stages"]["s2"]
+        self.assertEqual((stage["short"], stage["title"], stage["note"]), ("S2", "S2", ""))
+        self.assertEqual(stage["tickets"][0]["id"], "old")
+        self.assertEqual(stage["tickets"][0]["status"], "open")
+        for key in ("latest_render", "snapshots", "metrics", "gate_checks"):
+            self.assertEqual(stage[key], history[key])
+
+    def test_stage_validation(self) -> None:
+        for path, method, body, status in (
+            ("/api/stages", "POST", {"title": "   "}, 400),
+            ("/api/stages", "POST", {"title": "x" * 41}, 400),
+            ("/api/stages/s1", "PATCH", {"note": "y" * 301}, 400),
+            ("/api/stages/s1", "PATCH", {"id": "s7", "short": "custom"}, 400),
+            ("/api/stages/unknown", "PATCH", {"title": "unknown"}, 404),
+            ("/api/stages/unknown", "DELETE", {}, 404),
+        ):
+            with self.subTest(path=path, status=status), self.assertRaises(urllib.error.HTTPError) as err:
+                self._stage_req(path, method, **body)
+            self.assertEqual(err.exception.code, status)
+        _, stage = self._stage_req("/api/stages/s1", "PATCH", title="Valid", id="s7", short="custom")
+        self.assertEqual((stage["id"], stage["short"]), ("s1", "S1"))
+
+    def test_empty_stage_delete_selection_restart_and_id_retirement(self) -> None:
+        workspace = Path(self._tmp.name)
+        render = workspace / "renders" / "render_s4_fixture"
+        render.mkdir(parents=True, exist_ok=True)
+        (render / "preview.png").write_bytes(b"unchanged")
+        self._stage_req("/api/stages", "POST", title="<b>Temporary</b>", note="only text")
+        code, response = self._stage_req("/api/stages/%734", "DELETE")
+        self.assertEqual((code, response), (200, {"deleted": "s4", "active_stage": "s1"}))
+        self._stage_req("/api/stage/select", "POST", stage_id="s2")
+        self.assertEqual(self._stage_req("/api/stages/s2", "DELETE")[1]["active_stage"], "s1")
+        self._stop_server()
+        self._start_server()
+        state = self._stage_req("/api/state")[1]
+        self.assertEqual(list(state["stages"]), ["s1", "s3"])
+        self.assertEqual(state["active_stage"], "s1")
+        self.assertEqual((render / "preview.png").read_bytes(), b"unchanged")
+        self.assertEqual(self._stage_req("/api/stages", "POST", title="Next")[1]["id"], "s5")
+        self._stage_req("/api/stages/s5", "DELETE")
+        self._stage_req("/api/stages/s1", "DELETE")
+        self._assert_stage_delete_error("s3", "stageDeleteLast")
+
+        # Switching to lifecycle_5 allows deleting an untouched concept_2d slot (metric val='Pending')
+        self._stage_req("/api/workflow/preset", "POST", preset="lifecycle_5")
+        code_life, life_del = self._stage_req("/api/stages/s0_2d", "DELETE")
+        self.assertEqual(code_life, 200)
+        self.assertEqual(life_del["active_stage"], "s1_gen")
+
+    def test_delete_legacy_stage_ids_and_invalid_counters(self) -> None:
+        path = Path(self._tmp.name) / "studio_state.json"
+        for counter in ({}, {"next_stage_number": True}, {"next_stage_number": -1}):
+            with self.subTest(counter=counter):
+                self._stop_server()
+                path.write_text(json.dumps({"stages": {"s1": {}, "s4": {"short": "S6"}}, **counter}), encoding="utf-8")
+                self._start_server()
+                self._stage_req("/api/stages/s4", "DELETE")
+                self._stop_server()
+                self._start_server()
+                stage = self._stage_req("/api/stages", "POST", title="Fresh")[1]
+                self.assertEqual((stage["id"], stage["short"]), ("s7", "S7"))
+
+    def test_delete_protects_each_type_of_existing_record(self) -> None:
+        for fields in (
+            {"tickets": [{"id": "S2-local"}]},
+            {"latest_render": {}},
+            {"latest_triage": {"mesh_count": 1}},
+            {"turnaround_bundle": {"run_id": "trn_1"}},
+            {"snapshots": [{"id": "candidate"}]},
+            {"status": "passed"},
+            {"status": "blocked"},
+            {"gate_checks": [{"ok": True}]},
+            {"asset_path": "sample.glb"},
+            {"metrics": [{"val": "10"}]},
+        ):
+            with self.subTest(fields=fields):
+                with patch.dict(self.manager.stages["s2"], fields):
+                    self._assert_stage_delete_error("s2", "stageDeleteHasRecords")
+        with patch.object(self.manager, "_save_persisted", side_effect=OSError("write failed")):
+            with self.assertRaises(OSError):
+                self.manager.delete_stage("s1")
+        self.assertEqual(list(self.manager.stages), ["s1", "s2", "s3"])
+        self.assertEqual(self.manager.active_stage, "s1")
+
+    def test_delete_waits_for_cancelled_cli_process_to_actually_exit(self) -> None:
+        waiting, release = threading.Event(), threading.Event()
+        proc = MagicMock()
+        proc.poll.side_effect = lambda: -1 if release.is_set() else None
+        proc.stdout.__iter__.side_effect = lambda: iter([])
+
+        def wait():
+            waiting.set()
+            if not release.wait(8):
+                raise TimeoutError("worker still waiting")
+            return -1
+
+        proc.wait.side_effect = wait
+        _, agent = self._stage_req("/api/agents", "POST", name="Local QA", kind="cli", command=f'"{sys.executable}"')
+        with patch("pipeline.studio_server.subprocess.Popen", return_value=proc):
+            try:
+                _, payload = self._stage_req("/api/dispatch", "POST", stage_id="s2", agent_id=agent["id"], mode="live")
+                jid = payload["job"]["id"]
+                self.assertTrue(waiting.wait(5))
+                self._assert_stage_delete_error("s2", "stageDeleteBusy")
+                self.assertTrue(self._stage_req(f"/api/jobs/{jid}/cancel", "POST")[1]["cancelled"])
+                self.assertFalse(self._stage_req(f"/api/jobs/{jid}/cancel", "POST")[1]["cancelled"])
+                self._assert_stage_delete_error("s2", "stageDeleteBusy")
+            finally:
+                release.set()
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                with self.manager._lock:
+                    if jid not in self.manager._active_procs:
+                        break
+                time.sleep(0.01)
+            else:
+                self.fail("worker did not release the cancelled process")
+        self.assertEqual(self._stage_req("/api/stages/s2", "DELETE")[0], 200)
+
+        # Acked MCP dispatch ("claimed") also blocks stage deletion until server reset
+        self._stage_req("/api/dispatch", "POST", stage_id="s3", agent_id="mcp_bridge")
+        self._mcp_call("studio_pull_dispatch", {"stage_id": "s3", "ack": True}, req_id=301)
+        self._assert_stage_delete_error("s3", "stageDeleteBusy")
+
+    def test_delete_blocks_triage_but_keeps_its_files(self) -> None:
+        entered, release = threading.Event(), threading.Event()
+        source = Path(self._tmp.name) / "fixture.glb"
+        source.touch()
+
+        def triage(_path, out_dir, **_kwargs):
+            (out_dir / "profile.json").write_text("{}", encoding="utf-8")
+            entered.set()
+            if not release.wait(8):
+                raise TimeoutError("triage still waiting")
+            return {}
+
+        with patch("pipeline.studio_server.triage_asset", side_effect=triage), ThreadPoolExecutor() as pool:
+            task = pool.submit(self.manager.start_triage, "s2", str(source), sync=True)
+            try:
+                self.assertTrue(entered.wait(5))
+                self._assert_stage_delete_error("s2", "stageDeleteBusy")
+            finally:
+                release.set()
+            task.result(timeout=5)
+        # Clear latest_triage record in memory to confirm triage files on disk remain untouched when an empty stage deletes
+        with self.manager._lock:
+            self.manager.stages["s2"]["latest_triage"] = None
+        self.assertEqual(self._stage_req("/api/stages/s2", "DELETE")[0], 200)
+        self.assertEqual(len(list((Path(self._tmp.name) / "triage").glob("*/profile.json"))), 1)
+
+    def test_delete_races_dispatch_and_render_without_orphans(self) -> None:
+        def race(left, right):
+            barrier = threading.Barrier(2)
+
+            def invoke(action):
+                barrier.wait(5)
+                try:
+                    return action()
+                except urllib.error.HTTPError as exc:
+                    with exc:
+                        return exc.code, json.load(exc)
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                a = pool.submit(invoke, left)
+                b = pool.submit(invoke, right)
+                return a.result(timeout=10), b.result(timeout=10)
+
+        deleted, dispatched = race(
+            lambda: self._stage_req("/api/stages/s2", "DELETE"),
+            lambda: self._stage_req("/api/dispatch", "POST", stage_id="s2", agent_id="mcp_bridge"),
+        )
+        jobs = [job for job in self.manager.jobs.values() if job["stage_id"] == "s2"]
+        if deleted[0] == 200:
+            self.assertEqual(dispatched, (404, {"error": "stageNotFound"}))
+            self.assertEqual((jobs, self.manager.mcp_queue), ([], []))
+        else:
+            self.assertEqual(deleted, (409, {"error": "stageDeleteBusy"}))
+            self.assertEqual(dispatched[0], 200)
+            self.assertEqual(jobs[0]["status"], "waiting_mcp_consumer")
+            self.assertEqual(self.manager.mcp_queue[0]["payload"]["stage_id"], "s2")
+            self._assert_stage_delete_error("s2", "stageDeleteBusy")
+
+        entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+        original_fail = self.manager._fail_stage_job
+
+        def spawn(*_args, **_kwargs):
+            proc = MagicMock()
+            proc.poll.side_effect = lambda: 1 if release.is_set() else None
+
+            def wait():
+                entered.set()
+                release.wait(8)
+                return 1
+
+            proc.stdout.__iter__.side_effect = lambda: iter([])
+            proc.wait.side_effect = wait
+            return proc
+
+        def fail(job, error_msg=""):
+            original_fail(job, error_msg)
+            finished.set()
+
+        with patch("pipeline.studio_server.require_blender", return_value="blender"), patch(
+            "pipeline.studio_server.subprocess.Popen", side_effect=spawn
+        ), patch.object(self.manager, "_fail_stage_job", side_effect=fail):
+            try:
+                deleted, rendered = race(
+                    lambda: self._stage_req("/api/stages/s3", "DELETE"),
+                    lambda: self._stage_req("/api/blender/render", "POST", stage_id="s3"),
+                )
+                dirs = list((Path(self._tmp.name) / "renders").glob("render_s3_*"))
+                jobs = [job for job in self.manager.jobs.values() if job["stage_id"] == "s3"]
+                if deleted[0] == 200:
+                    self.assertEqual(rendered, (404, {"error": "stageNotFound"}))
+                    self.assertEqual((dirs, jobs), ([], []))
+                    self.assertFalse(entered.is_set())
+                else:
+                    self.assertEqual(deleted, (409, {"error": "stageDeleteBusy"}))
+                    self.assertEqual(rendered[0], 200)
+                    self.assertEqual((len(dirs), len(jobs)), (1, 1))
+                    self.assertTrue(entered.wait(5))
+                    release.set()
+                    self.assertTrue(finished.wait(5))
+                    self.assertEqual(self._stage_req("/api/stages/s3", "DELETE")[0], 200)
+                with self.assertRaises(urllib.error.HTTPError) as err:
+                    self._stage_req("/api/blender/render", "POST", stage_id="s3")
+                self.assertEqual(err.exception.code, 404)
+            finally:
+                release.set()
+
+    def test_ui_stage_translations_and_no_remote_urls(self) -> None:
+        for url_path in (
+            "/",
+            "/static/css/left_rail.css",
+            "/static/css/topbar.css",
+            "/static/js/core/api.js",
+            "/static/js/core/i18n.js",
+            "/static/js/core/store.js",
+            "/static/js/modules/left_rail.js",
+            "/static/js/modules/topbar.js",
+        ):
+            with urllib.request.urlopen(f"{self.base_url}{url_path}", timeout=10) as response:
+                content = response.read().decode("utf-8")
+            self.assertNotRegex(
+                content,
+                r"(?i)https?://(?!(?:127\.0\.0\.1|localhost)\b)|(?:src|href)\s*=\s*['\"]//",
+                msg=url_path,
+            )
+
+        with urllib.request.urlopen(f"{self.base_url}/static/js/core/i18n.js", timeout=10) as response:
+            i18n_js = response.read().decode("utf-8")
+        keys = []
+        for lang in ("zh", "en"):
+            block = re.search(rf"(?ms)^  {lang}: \{{(.*?)^  \}},", i18n_js)
+            self.assertIsNotNone(block)
+            keys.append(set(re.findall(r"(?:^\s*|,\s*)(stage\w+)\s*:", block[1], re.M)))
+        self.assertTrue(
+            {
+                "stageAdd",
+                "stageEdit",
+                "stageTitle",
+                "stageNote",
+                "stageSave",
+                "stageCancel",
+                "stageDelete",
+                "stageDeletePrompt",
+                "stageDeleteAccept",
+                "stageDeleteCancel",
+                "stageDeleteLast",
+                "stageDeleteBusy",
+                "stageDeleteHasRecords",
+                "stageDeleteNotFound",
+                "stageDeleteFailed",
+            }
+            <= keys[0]
+        )
+        self.assertEqual(*keys)
 
 
 if __name__ == "__main__":
