@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hello 3DNeko v0.2.1: 3D 资产自愈闭环与多 Agent 协同工坊</title>
+  <meta name="description" content="Hello 3DNeko (helloneko.cn) 是完全离线免费的 3D 角色与硬表面管线引擎，内置闭环四边面重拓扑、4K UV 高清重绘反投、物理绑骨、9 大 Skill 修复节点与 19 个 MCP 工具。" />
+  <link rel="canonical" href="https://helloneko.cn/" />
+  <link rel="icon" type="image/png" href="./assets/cinematic/hero_neon_catgirl.png" />
+  <meta property="og:title" content="Hello 3DNeko v0.2.1" />
+  <meta property="og:description" content="Deterministic 3D quad retopology, 4K UV HD reprojection, cloth rigging, and multi-Agent MCP Studio." />
+  <meta property="og:url" content="https://helloneko.cn/" />
+  <meta property="og:image" content="https://helloneko.cn/assets/cinematic/hero_helloworld_blender.jpg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="optical-grid-bg">
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand-mark" href="#top">
+        <span class="brand-word">Hello 3DNeko</span>
+        <span class="brand-ver">helloneko.cn</span>
+      </a>
+
+      <nav aria-label="主导航">
+        <ul class="nav-links">
+          <li><a href="#turnaround" data-i18n="navTurnaround">角色三视图</a></li>
+          <li><a href="#compare" data-i18n="navCompare">真实对比</a></li>
+          <li><a href="#skills" data-i18n="navSkills">Skill 节点</a></li>
+          <li><a href="#projects" data-i18n="navProjects">更多项目</a></li>
+          <li><a href="#launch" data-i18n="navLaunch">立即启动</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="btn-motion" type="button" class="btn btn--compact" aria-pressed="false" data-i18n="btnPauseMotion">暂停动效</button>
+        <button id="btn-lang" type="button" class="btn btn--compact">EN</button>
+        <a href="#launch" class="btn btn--primary" data-i18n="navCta">启动 Studio</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero: Stage posture, fits cleanly within 1280x800 above the fold -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title" data-i18n="heroTitle">把粗糙 3D 炼成可进引擎的成品</h1>
+          <p class="hero-lead" data-i18n="heroLead">确定性四边面重拓扑、4K 高清 UV 反投、物理绑骨与多 Agent 协同，全程离线免费运行。</p>
+
+          <div class="hero-actions">
+            <button id="btn-hero-copy" type="button" class="btn btn--primary" data-i18n="heroCopyBtn">复制 Studio 启动命令</button>
+            <a class="btn" href="https://github.com/caishi490-pixel/hello-3dneko/releases/tag/v0.2.1" target="_blank" rel="noreferrer" data-i18n="heroReleaseBtn">查看 v0.2.1 发布页</a>
+          </div>
+
+          <dl class="hero-facts" aria-label="项目实测规模">
+            <div class="hero-fact">
+              <dd>105</dd>
+              <dt data-i18n="factTests">离线单元测试</dt>
+            </div>
+            <div class="hero-fact">
+              <dd>19</dd>
+              <dt data-i18n="factMcp">MCP 工具</dt>
+            </div>
+            <div class="hero-fact">
+              <dd>9</dd>
+              <dt data-i18n="factSkills">Skill 节点</dt>
+            </div>
+            <div class="hero-fact">
+              <dd>0</dd>
+              <dt data-i18n="factCdn">外网 CDN</dt>
+            </div>
+          </dl>
+        </div>
+
+        <div class="cinema-stage" id="hero-stage">
+          <figure class="cinema-frame" id="hero-frame">
+            <img
+              id="hero-img"
+              src="./assets/cinematic/hero_helloworld_blender.jpg"
+              alt="Hello 3DNeko 看板娘站在 Blender 5.1.1 默认方块上展示 Hello World"
+              fetchpriority="high"
+            />
+            <div class="cinema-scanline" aria-hidden="true"></div>
+            <div class="cinema-reticle" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <figcaption class="cinema-caption-bar">
+              <span id="hero-cap-left" data-i18n="heroCapBlender">Blender 5.1.1 默认方块破屏主视觉</span>
+              <span>helloneko.cn</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1.5: Character Turnaround Sheet -->
+    <section id="turnaround" class="band band--compact">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="taTitle">从一张 40 度 A-Pose 三视图出发，直达可动 3D 成品</h2>
+          <p class="sec-desc" data-i18n="taDesc">正、侧、背三视图等高对齐。上传至 Hello 3DNeko Studio 即自动切出三张 1024 方图并体检纯白底与头脚对齐。</p>
+        </div>
+
+        <figure class="sheet-stage scroll-cinema">
+          <img
+            id="ta-sheet-img"
+            src="./assets/showcase/01_2D_Character_Turnaround_Apose.png"
+            alt="Hello 3DNeko 角色 40 度开放 A-Pose 正侧背三视图"
+            loading="lazy"
+          />
+          <div class="cinema-reticle" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <figcaption class="sheet-bar">
+            <span id="ta-sheet-cap" data-i18n="taCap1">正视图、侧视图、背视图基准设定</span>
+            <span>01_2D_Character_Turnaround_Apose.png</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive Optical Before / After Comparison Curtain -->
+    <section id="compare" class="band band--surface">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="cmpTitle">拖动激光切分线，看真实网格与 4K 贴图变化</h2>
+          <p class="sec-desc" data-i18n="cmpDesc">以下画面全部来自本机无头 Blender 实拍产出。左右拖动切分线，实时比对烘焙着色与纯净四边面拓扑。</p>
+        </div>
+
+        <div class="compare-controls">
+          <div class="seg-group" role="tablist" aria-label="对比镜头切换">
+            <button type="button" class="seg-btn" role="tab" aria-selected="true" data-shot="corset" data-i18n="shotCorset">束腰重拓扑</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-shot="dress" data-i18n="shotDress">多层百褶内裙</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-shot="retex" data-i18n="shotRetex">4K UV 重绘反投</button>
+          </div>
+          <span id="cmp-hint" class="sec-desc" data-i18n="cmpDragHint">左右拖动或使用方向键移动切分面</span>
+        </div>
+
+        <div class="compare-stage" id="compare-stage">
+          <div class="compare-layer">
+            <img id="cmp-img-right" src="./assets/showcase/09_Corset_Quad_Wireframe_Front.png" alt="四边面拓扑线框实拍" />
+          </div>
+          <div class="compare-layer compare-layer--top" id="cmp-top-layer">
+            <img id="cmp-img-left" src="./assets/showcase/07_Corset_Retopo_UV_Shaded_Front.png" alt="烘焙材质成品实拍" />
+          </div>
+          <div class="compare-labels">
+            <span class="compare-tag" id="cmp-lbl-left">烘焙着色成品</span>
+            <span class="compare-tag" id="cmp-lbl-right">纯四边面线框</span>
+          </div>
+          <div class="compare-divider" id="cmp-divider" aria-hidden="true">
+            <div class="compare-handle">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <polyline points="8 6 2 12 8 18"></polyline>
+                <polyline points="16 6 22 12 16 18"></polyline>
+              </svg>
+            </div>
+          </div>
+          <input id="cmp-range" class="compare-range" type="range" min="4" max="96" value="52" aria-label="调整对比切分位置" />
+        </div>
+
+        <div class="compare-meta" id="cmp-meta">
+          <div class="compare-stat">
+            <span class="compare-stat-val" id="cmp-m1-val">500k 到 15k</span>
+            <span class="compare-stat-lbl" id="cmp-m1-lbl">高模压缩为可控四边面</span>
+          </div>
+          <div class="compare-stat">
+            <span class="compare-stat-val" id="cmp-m2-val">0 非流形边</span>
+            <span class="compare-stat-lbl" id="cmp-m2-lbl">独立 GLB 回读六支柱门禁</span>
+          </div>
+          <div class="compare-stat">
+            <span class="compare-stat-val" id="cmp-m3-val">4096 px</span>
+            <span class="compare-stat-lbl" id="cmp-m3-lbl">共享图集 16 px 扩边烘焙</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Cinematic Three-Act Pipeline Showcase -->
+    <section id="cinema" class="band">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="actsTitle">三幕实景管线，每一帧都可回滚验证</h2>
+          <p class="sec-desc" data-i18n="actsDesc">把确定性几何算法锁进无头 Blender 工人进程，让外部多模态模型专心看图决策与按手册修模。</p>
+        </div>
+
+        <div class="acts-stack">
+          <!-- Act 1 -->
+          <article class="act-row scroll-cinema">
+            <div class="act-visual">
+              <img src="./assets/cinematic/macro_retopo_cloth_transition.png" alt="布料褶皱高模经过激光扫描转为洁净四边面与精细织物着色" loading="lazy" />
+              <div class="cinema-scanline" aria-hidden="true"></div>
+            </div>
+            <div class="act-copy">
+              <h3 data-i18n="act1Title">高难褶皱与分件，自动分摊面数预算</h3>
+              <p data-i18n="act1Body">面对 50 万面原始 AI 生成模型，先做逐件分诊和视觉假腿袋外科切除，再按部件配额迭代重拓扑，守住每条壳层间隙。</p>
+              <div class="act-thumbs">
+                <figure class="act-thumb">
+                  <img src="./assets/showcase/03_3D_BANG_Exploded_Parts.png" alt="3D BANG 部件拆分实拍" loading="lazy" />
+                  <figcaption data-i18n="act1Cap1">BANG 部件模块化拆分</figcaption>
+                </figure>
+                <figure class="act-thumb">
+                  <img src="./assets/showcase/05_3D_Character_Four_View_QC.png" alt="全角色四视角质检实拍" loading="lazy" />
+                  <figcaption data-i18n="act1Cap2">全角色四视角轮廓质检</figcaption>
+                </figure>
+              </div>
+            </div>
+          </article>
+
+          <!-- Act 2 -->
+          <article class="act-row act-row--reverse scroll-cinema">
+            <div class="act-visual">
+              <img src="./assets/showcase/18_GRE_P1_P2_Table_Plane_Repair_Showcase.png" alt="GRE 平面拟合与九项硬门禁修复对比" loading="lazy" />
+            </div>
+            <div class="act-copy">
+              <h3 data-i18n="act2Title">硬表面 GRE 精修，偏差控制在 0.005 度内</h3>
+              <p data-i18n="act2Body">不破坏原有拓扑、贴图坐标与材质哈希，对波浪曲面执行面积加权平面投影、多平面平行垂直联合求解与双边去噪，违背门禁立即按哈希快照回滚。</p>
+              <div class="act-thumbs">
+                <figure class="act-thumb">
+                  <img src="./assets/showcase/19_GRE_P3_Cabinet_MultiPlane_Relations_Showcase.png" alt="GRE 多平面关系联合求解成果" loading="lazy" />
+                  <figcaption data-i18n="act2Cap1">多平面平行垂直联合求解</figcaption>
+                </figure>
+                <figure class="act-thumb">
+                  <img src="./assets/showcase/17_Corset_UV_HD_Retexture_Before_After.png" alt="4K 高清贴图反投前后对比" loading="lazy" />
+                  <figcaption data-i18n="act2Cap2">固定机位 4K 贴图安全反投</figcaption>
+                </figure>
+              </div>
+            </div>
+          </article>
+
+          <!-- Act 3 -->
+          <article class="act-row scroll-cinema">
+            <div class="act-visual">
+              <img src="./assets/cinematic/optical_rig_physics_stage.png" alt="暗夜光学实验台上的轻盈发丝曲线与物理骨骼节点" loading="lazy" />
+              <div class="cinema-scanline" aria-hidden="true"></div>
+            </div>
+            <div class="act-copy">
+              <h3 data-i18n="act3Title">服装四姿态压测与纯 Python 物理骨注入</h3>
+              <p data-i18n="act3Body">拉普拉斯谐波场求解衣物权重，经过举手、转身、深蹲、大跨步与多层 BVH 穿透审计，最后以纯 Python 注入 VRMC_springBone 1.0 骨链与碰撞体。</p>
+              <div class="act-thumbs">
+                <figure class="act-thumb">
+                  <img src="./assets/showcase/06_3D_Character_Action_Pose_QC.png" alt="角色多姿态动作压测实拍" loading="lazy" />
+                  <figcaption data-i18n="act3Cap1">多姿态动作防穿模实拍</figcaption>
+                </figure>
+                <figure class="act-thumb">
+                  <img src="./assets/showcase/01_2D_Character_Turnaround_Apose.png" alt="40度开放 A-Pose 角色三视图" loading="lazy" />
+                  <figcaption data-i18n="act3Cap2">40 度开放 A-Pose 三视图基准</figcaption>
+                </figure>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: 9 Skill-Driven Repair Nodes Theater -->
+    <section id="skills" class="band band--surface">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="skillsTitle">九大能力全部节点化，让模型先读 Skill 再修模型</h2>
+          <p class="sec-desc" data-i18n="skillsDesc">在 Studio 画布拖入任意能力节点，系统自动挂载对应 SKILL.md 规范、当前模型路径与视觉图钉，派发给你的模型严格按 SOP 执行。</p>
+        </div>
+
+        <div class="pipeline-beam-wrap" aria-label="Skill 节点信号流架构图">
+          <svg class="pipeline-svg" viewBox="0 0 1120 76" role="img" aria-label="2D 三视图流向 AI 3D、无头 Blender、9 大 Skill 修复节点与审核交付">
+            <line class="pipe-track" x1="48" y1="28" x2="1072" y2="28"></line>
+            <line class="pipe-flow" x1="48" y1="28" x2="1072" y2="28"></line>
+            <circle class="pipe-node-dot" cx="48" cy="28" r="6"></circle>
+            <circle class="pipe-node-dot" cx="252" cy="28" r="6"></circle>
+            <circle class="pipe-node-dot" cx="458" cy="28" r="6"></circle>
+            <circle class="pipe-node-dot" cx="664" cy="28" r="6"></circle>
+            <circle class="pipe-node-dot" cx="870" cy="28" r="6"></circle>
+            <circle class="pipe-node-dot" cx="1072" cy="28" r="6"></circle>
+            <text class="pipe-node-text" x="48" y="58" text-anchor="middle">2D 三视图</text>
+            <text class="pipe-node-text" x="252" y="58" text-anchor="middle">5 厂商 AI 3D</text>
+            <text class="pipe-node-text" x="458" y="58" text-anchor="middle">无头 Blender</text>
+            <text class="pipe-node-text" x="664" y="58" text-anchor="middle">9 大 Skill 修复节点</text>
+            <text class="pipe-node-text" x="870" y="58" text-anchor="middle">视觉图钉 MCP</text>
+            <text class="pipe-node-text" x="1072" y="58" text-anchor="middle">GLB / VRM 交付</text>
+          </svg>
+        </div>
+
+        <div class="skills-layout">
+          <div class="skill-list" id="skill-list" role="tablist" aria-label="九大 Skill 能力节点"></div>
+
+          <aside class="skill-inspector" aria-live="polite">
+            <div class="skill-inspector-head">
+              <h3 id="sk-title">UV 高清重绘反投</h3>
+              <span class="skill-code" id="sk-code">S-RTX</span>
+            </div>
+            <div class="skill-doc-line" id="sk-doc">skills/hello-3dneko-pipeline/references/uv-bake-and-hd-retex-sop.md</div>
+            <p class="skill-gate" id="sk-desc">固定机位实拍，交由图像模型高清重绘，再按视线与法线遮挡安全反投回 4K 贴图，专治模糊眼瞳与残渍。</p>
+            <pre class="skill-cli" id="sk-cli">python run_pipeline.py uv-hd-retex prepare --input "character.glb" --out "outputs/skill_uv_hd_retex"</pre>
+            <p class="skill-gate" id="sk-gate">验收门禁：严格固定相机参数与对齐基准，反投后无接缝错位与重影。</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Author's Other Open-Source Projects (BY GuanXuanCS) -->
+    <section id="projects" class="band band--compact">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="projTitle">作者 GuanXuanCS 的其他开源项目</h2>
+          <p class="sec-desc" data-i18n="projDesc">同样坚持极简零依赖、本地可控与真实工程体验，覆盖 MCP 工具桥、便携开发舱与系统级效率工具。</p>
+        </div>
+
+        <div class="projects-grid">
+          <a class="proj-card" href="https://github.com/caishi490-pixel/adobe-ai-mcp" target="_blank" rel="noreferrer">
+            <div class="proj-head">
+              <span class="proj-name">adobe-ai-mcp</span>
+              <span class="proj-lang">Python</span>
+            </div>
+            <p class="proj-desc" data-i18n="proj1Desc">让 AI 助手直连 Adobe Illustrator 绘制矢量图的零依赖 MCP 服务，支持图形、文字、路径、专色、画板预览与 ExtendScript 执行。</p>
+            <span class="proj-link" data-i18n="projOpen">打开仓库</span>
+          </a>
+
+          <a class="proj-card" href="https://github.com/caishi490-pixel/maomao-proof" target="_blank" rel="noreferrer">
+            <div class="proj-head">
+              <span class="proj-name">maomao-proof</span>
+              <span class="proj-lang">Python</span>
+            </div>
+            <p class="proj-desc" data-i18n="proj2Desc">猫猫校稿：面向包装、画册与平面设计师的 100% 本地离线设计稿校对工具，支持跨出血自动配准、四合一审稿灯箱、离线转曲识别与条码核对。</p>
+            <span class="proj-link" data-i18n="projOpen">打开仓库</span>
+          </a>
+
+          <a class="proj-card" href="https://github.com/caishi490-pixel/NekoZip" target="_blank" rel="noreferrer">
+            <div class="proj-head">
+              <span class="proj-name">NekoZip</span>
+              <span class="proj-lang">Rust</span>
+            </div>
+            <p class="proj-desc" data-i18n="proj3Desc">猫猫压缩：专为 Windows 打造的 0 广告、毫秒级原生 Rust 与 Slint 压缩解压工具，内置智能防解压炸弹、右键菜单集成与路径穿越防护。</p>
+            <span class="proj-link" data-i18n="projOpen">打开仓库</span>
+          </a>
+
+          <a class="proj-card" href="https://github.com/caishi490-pixel/dsh-portable" target="_blank" rel="noreferrer">
+            <div class="proj-head">
+              <span class="proj-name">dsh-portable</span>
+              <span class="proj-lang">JavaScript</span>
+            </div>
+            <p class="proj-desc" data-i18n="proj4Desc">移动大肥鱼：把 DeepSeek Harness 完整装进便携盘随身运行，零安装、零系统盘污染，自带独立全文索引与跨机沙箱防护。</p>
+            <span class="proj-link" data-i18n="projOpen">打开仓库</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 6: Architecture Spec & Instant Try Launchpad -->
+    <section id="launch" class="band band--surface">
+      <div class="container">
+        <div class="sec-head">
+          <h2 data-i18n="launchTitle">两条命令，在你电脑上点亮整套 Studio</h2>
+          <p class="sec-desc" data-i18n="launchDesc">无需前端构建工具，无需 Node 打包。只需要 Python 3.10 以上与原生 Blender 4.x 或 5.x。</p>
+        </div>
+
+        <div class="launch-grid">
+          <table class="spec-table">
+            <tbody>
+              <tr>
+                <th data-i18n="specCore">离线几何核心</th>
+                <td data-i18n="specCoreVal">全部重拓扑、UV 烘焙、服装绑骨、视觉外科与 GRE 精修 100% 离线免费运行，不消耗任何 API 额度。</td>
+              </tr>
+              <tr>
+                <th data-i18n="specVendors">五大 BYOK 3D 厂商</th>
+                <td data-i18n="specVendorsVal">原生内置腾讯混元 3D、Tripo3D v3、Meshy v2、Hyper3D Rodin CLI 与自建 HTTP，密钥仅存本地工作区 .studio_secrets.json。</td>
+              </tr>
+              <tr>
+                <th data-i18n="specAgents">开放 Agent 协同</th>
+                <td data-i18n="specAgentsVal">内置 19 个 MCP JSON-RPC 2.0 工具，自由接入 Claude Code、Codex CLI、Gemini CLI 或任意自定义模型。</td>
+              </tr>
+              <tr>
+                <th data-i18n="specLicense">双许可隔离边界</th>
+                <td data-i18n="specLicenseVal">主编排器、前端与 GRE 纯数学核为 Apache-2.0；Blender 与 PyMeshLab 工人进程按 GPL-3.0 跨进程严格隔离。</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="launch-box">
+            <figure class="launch-poster">
+              <img src="./assets/cinematic/hero_helloworld_blender.jpg" alt="Hello 3DNeko 看板娘站在 Blender 5.1.1 默认方块上展示 Hello World" loading="lazy" />
+              <figcaption data-i18n="launchPosterCap">从 Blender 5.1.1 默认方块出发，点亮整套 Studio</figcaption>
+            </figure>
+            <pre class="launch-cmd" id="launch-cmd">python -m pip install -e .
+python run_pipeline.py studio --open</pre>
+            <div class="launch-actions">
+              <button id="btn-copy-launch" type="button" class="btn btn--primary" data-i18n="launchCopyBtn">复制启动命令</button>
+              <a class="btn" href="https://github.com/caishi490-pixel/hello-3dneko" target="_blank" rel="noreferrer" data-i18n="launchGhBtn">前往 GitHub 仓库</a>
+              <a class="btn" href="https://github.com/caishi490-pixel/hello-3dneko/blob/main/COMMUNITY_TASKS.md" target="_blank" rel="noreferrer" data-i18n="launchTaskBtn">认领公益 PR 任务</a>
+            </div>
+            <div class="copy-feedback" id="copy-feedback" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <span class="brand-word">Hello 3DNeko</span>
+        <p data-i18n="footerTagline">官方站点 helloneko.cn，面向独立创作者与 3D 爱好者的非营利公益开源项目，BY GuanXuanCS。</p>
+      </div>
+
+      <div>
+        <div class="footer-heading" data-i18n="footerContrib">社区贡献者致谢</div>
+        <ul class="footer-list">
+          <li><a href="https://github.com/Lynays" target="_blank" rel="noreferrer">@Lynays (PR #21, #27, #29)</a></li>
+          <li><a href="https://github.com/Cyrene-zhi" target="_blank" rel="noreferrer">@Cyrene-zhi (PR #28, Closes #5)</a></li>
+          <li><a href="https://github.com/stoneforcolor-netizen" target="_blank" rel="noreferrer">@stoneforcolor-netizen (PR #22 to #26)</a></li>
+          <li><a href="https://github.com/sanda-tt" target="_blank" rel="noreferrer">@sanda-tt (PR #2, #3, #20)</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="footer-heading" data-i18n="footerLinks">项目入口</div>
+        <ul class="footer-list">
+          <li><a href="https://github.com/caishi490-pixel/hello-3dneko/releases/tag/v0.2.1" target="_blank" rel="noreferrer">Release v0.2.1</a></li>
+          <li><a href="https://github.com/caishi490-pixel/hello-3dneko/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer">CONTRIBUTING.md</a></li>
+          <li><a href="https://github.com/caishi490-pixel/hello-3dneko/blob/main/skills/hello-3dneko-pipeline/SKILL.md" target="_blank" rel="noreferrer">Pipeline SKILL.md</a></li>
+          <li><a href="https://github.com/caishi490-pixel/hello-3dneko/blob/main/docs/GRAPHICS_AND_3D_GLOSSARY.md" target="_blank" rel="noreferrer" data-i18n="footerGlossary">125 项图形学与 3D 术语表</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const SHOTS = {
+        corset: {
+          single: false,
+          left: './assets/showcase/07_Corset_Retopo_UV_Shaded_Front.png',
+          right: './assets/showcase/09_Corset_Quad_Wireframe_Front.png',
+          lblLeft: { zh: '烘焙着色成品', en: 'Baked shaded mesh' },
+          lblRight: { zh: '纯四边面线框', en: 'Clean quad wireframe' },
+          metrics: [
+            { val: { zh: '500k 到 15k', en: '500k to 15k' }, lbl: { zh: '高模压缩为可控四边面', en: 'High-poly reduced to clean quads' } },
+            { val: { zh: '0 非流形边', en: '0 non-manifold' }, lbl: { zh: '独立 GLB 回读六支柱门禁', en: 'Verified on re-imported GLB' } },
+            { val: { zh: '4096 px', en: '4096 px' }, lbl: { zh: '共享图集 16 px 扩边烘焙', en: 'Shared atlas with 16 px bleed' } },
+          ],
+        },
+        dress: {
+          single: false,
+          left: './assets/showcase/12_Dress_Pleated_Retopo_UV_Shaded_Front.png',
+          right: './assets/showcase/14_Dress_Pleated_Quad_Wireframe_Front.png',
+          lblLeft: { zh: '多层百褶着色', en: 'Pleated dress shaded' },
+          lblRight: { zh: '17k 四边面线框', en: '17k quad wireframe' },
+          metrics: [
+            { val: { zh: '500k 到 17k', en: '500k to 17k' }, lbl: { zh: '多层裙褶壳层独立保留', en: 'Layered pleats kept distinct' } },
+            { val: { zh: '0 零切线', en: '0 zero-tangents' }, lbl: { zh: '二进制 pack-glb 切线修复', en: 'Binary pack-glb tangent repair' } },
+            { val: { zh: '99.5%+', en: '99.5%+' }, lbl: { zh: '四边面结构一致性', en: 'Quad topology ratio' } },
+          ],
+        },
+        retex: {
+          single: true,
+          left: './assets/showcase/17_Corset_UV_HD_Retexture_Before_After.png',
+          right: './assets/showcase/17_Corset_UV_HD_Retexture_Before_After.png',
+          lblLeft: { zh: '原贴图对比 4K 反投', en: 'Original vs 4K HD reprojection' },
+          lblRight: { zh: '4K 重绘反投前后', en: 'Before and after 4K HD retex' },
+          metrics: [
+            { val: { zh: '0 网格改动', en: '0 mesh edits' }, lbl: { zh: '完整保留原 99.9% 四边面低模', en: 'Preserves original quad low-poly' } },
+            { val: { zh: '16 px', en: '16 px' }, lbl: { zh: '安全视线遮挡反投与扩边', en: 'Occlusion-safe reprojection bleed' } },
+            { val: { zh: 'uv-hd-retex', en: 'uv-hd-retex' }, lbl: { zh: '支持自定义区域权重配置', en: 'Region-profile weighted rebake' } },
+          ],
+        },
+      };
+
+      const SKILLS = [
+        {
+          id: 'skill_triage', code: 'S-TRI',
+          zh: '资产分诊与路由', en: 'Asset Triage',
+          file: 'adaptive-triage-and-routing.md',
+          descZh: '逐件扫描面数、非流形边与本地后端状态，生成 asset_profile.json 并给出推荐与禁用路线。',
+          descEn: 'Profile each mesh part, non-manifold edge count, and local backends into asset_profile.json.',
+          cli: 'python run_pipeline.py triage --input "asset.glb" --out "outputs/skill_triage"',
+          gateZh: '验收门禁：先读 asset_profile.json，严格遵守 recommended_route 与 forbidden_routes。',
+          gateEn: 'Gate: read asset_profile.json first; honor recommended_route and forbidden_routes.',
+        },
+        {
+          id: 'skill_retopo', code: 'S-RET',
+          zh: '闭环四边面重拓扑', en: 'Closed-Loop Retopo',
+          file: 'closed-loop-retopology.md',
+          descZh: '6 支柱几何自检驱动多策略迭代重拓扑，保持壳层间隙贯通，失败自动回滚并切换配方。',
+          descEn: '6-pillar geometry gate driving iterative quad retopology with automatic rollback on failure.',
+          cli: 'python run_pipeline.py retopo --input "asset.glb" --out "outputs/skill_retopo"',
+          gateZh: '验收门禁：高四边面率、0 非流形边、保持声明的间隙射线与壳层覆盖。',
+          gateEn: 'Gate: high quad ratio, zero non-manifold edges, declared gap rays intact.',
+        },
+        {
+          id: 'skill_visual_cull', code: 'S-CUL',
+          zh: '视觉外科切除', en: 'Visual Surgical Cull',
+          file: 'visual-surgical-cull-sop.md',
+          descZh: 'Face-ID 视觉点选、封闭内胆自动标红预览与 Edit-Mode 手术刀，干净切除假腿袋与冗余面。',
+          descEn: 'Face-ID picks, auto-interior preview culling, and stateful Edit-Mode mesh surgery.',
+          cli: 'python run_pipeline.py visual-cull --mode preview --input "asset.glb" --out "outputs/cull" --auto-interior',
+          gateZh: '验收门禁：先 preview 再 apply，确认线框无误伤外表面后再进入重拓扑。',
+          gateEn: 'Gate: preview before apply; verify wireframe integrity before retopology.',
+        },
+        {
+          id: 'skill_uv_bake', code: 'S-UVB',
+          zh: 'UV 烘焙与重叠清零', en: 'UV Bake & Repair',
+          file: 'uv-bake-and-hd-retex-sop.md',
+          descZh: '图集保真 UV 重叠修复 (--repair-uv-exchange) 与 Normal/AO/BaseColor/ORM 多通道烘焙。',
+          descEn: 'Atlas-preserving UV overlap repair and PBR/ORM map baking with GPU/CPU fallback.',
+          cli: 'python run_pipeline.py uv-bake --low "asset.glb" --out "outputs/uv_bake" --repair-uv-exchange',
+          gateZh: '验收门禁：UV 重叠清零、核验有效射线命中率并执行零切线修复。',
+          gateEn: 'Gate: zero UV overlap, verify bake ray hits and zero-tangent repair.',
+        },
+        {
+          id: 'skill_uv_hd_retex', code: 'S-RTX',
+          zh: 'UV 高清重绘反投', en: 'UV HD Retexture',
+          file: 'uv-bake-and-hd-retex-sop.md',
+          descZh: '固定机位实拍，交由图像模型高清重绘，再按视线与法线遮挡安全反投回 4K 贴图，专治糊眼与残渍。',
+          descEn: 'Fixed-camera capture, AI HD repaint, and occlusion-safe multi-view reprojection into clean 4K UVs.',
+          cli: 'python run_pipeline.py uv-hd-retex prepare --input "asset.glb" --out "outputs/hd_retex"',
+          gateZh: '验收门禁：严格固定相机参数与对齐基准，反投后无接缝错位与重影。',
+          gateEn: 'Gate: locked camera intrinsics and alignment with zero ghosting or seam drift.',
+        },
+        {
+          id: 'skill_hair_rebuild', code: 'S-HAR',
+          zh: '二次元头发重建', en: 'Anime Hair Rebuild',
+          file: 'hair-and-cloth-rig-sop.md',
+          descZh: '独立新月四边面发片重构、发帽封暗缝、Smooth Cage 蛋壳法线转移与双天使光环图集。',
+          descEn: 'Quad crescent strand rebuild, scalp cap sealing, Smooth Cage normals, and matte Toon halo atlas.',
+          cli: 'python run_pipeline.py hair-rebuild --input "hair.blend" --out "outputs/hair"',
+          gateZh: '验收门禁：100% 四边面、0 非流形边、发顶无露头皮、保留通透渐变不过曝。',
+          gateEn: 'Gate: 100% quads, zero non-manifold edges, sealed scalp, balanced Toon highlights.',
+        },
+        {
+          id: 'skill_cloth_rig', code: 'S-CLT',
+          zh: '服装绑定多层审计', en: 'Cloth Rig & Audit',
+          file: 'hair-and-cloth-rig-sop.md',
+          descZh: '分阶段弦细分与 rest_clearance_refit 贴合、谐波权重传递、四姿态压测与多层 BVH 穿透审计。',
+          descEn: 'Staged chord fitting, harmonic weights, 4-pose stress tests, and multi-layer BVH penetration audit.',
+          cli: 'python run_pipeline.py cloth-rig --garment "dress.glb" --out "outputs/cloth_rig"',
+          gateZh: '验收门禁：静止穿插 2mm 内、四姿态 14mm 内、拉伸 3.4x 内、多层互穿 8mm 内。',
+          gateEn: 'Gate: rest <= 2mm, 4-pose <= 14mm, stretch <= 3.4x, inter-layer <= 8mm.',
+        },
+        {
+          id: 'skill_gre', code: 'S-GRE',
+          zh: '硬表面 GRE 精修', en: 'Hard-Surface GRE',
+          file: 'hard-surface-and-gre-sop.md',
+          descZh: '不改拓扑执行平面投影、多平面几何关系联合求解、双边法线去噪与九项独立 QA 事务回滚。',
+          descEn: 'Topology-preserving planar projection, multi-plane relation solve, bilateral denoise, and strict QA.',
+          cli: 'python -m gre.pipeline --help',
+          gateZh: '验收门禁：零翻转、零自穿插、锁定边缘零漂移、UV 拉伸严格受控。',
+          gateEn: 'Gate: zero flips, zero self-intersections, locked rims intact, bounded UV stretch.',
+        },
+        {
+          id: 'skill_vrm', code: 'S-VRM',
+          zh: '物理骨与 GLB 审计', en: 'SpringBone & GLB QA',
+          file: 'blender-rodin-pitfalls.md',
+          descZh: '纯 Python 注入 VRMC_springBone 1.0 骨链与碰撞体、二进制零切线修补与 .blend/.glb 回读漂移审计。',
+          descEn: 'Pure-Python VRMC_springBone 1.0 injection, zero-tangent repair, and blend-vs-GLB diff audit.',
+          cli: 'python run_pipeline.py pack-spring-bone --input "character.glb" --inspect-only',
+          gateZh: '验收门禁：零垃圾节点、0 零切线、SpringBone 骨链与碰撞体回读完整无漂移。',
+          gateEn: 'Gate: zero junk objects, zero null tangents, valid SpringBone chains & colliders.',
+        },
+      ];
+
+      const I18N = {
+        zh: {
+          navTurnaround: '角色三视图', navCompare: '真实对比', navCinema: '光学三幕', navSkills: 'Skill 节点', navProjects: '更多项目', navLaunch: '立即启动', navCta: '启动 Studio',
+          taTitle: '从一张 40 度 A-Pose 三视图出发，直达可动 3D 成品',
+          taDesc: '正、侧、背三视图等高对齐。上传至 Hello 3DNeko Studio 即自动切出三张 1024 方图并体检纯白底与头脚对齐。',
+          taCap1: '正视图、侧视图、背视图基准设定',
+          projTitle: '作者 GuanXuanCS 的其他开源项目',
+          projDesc: '同样坚持极简零依赖、本地可控与真实工程体验，覆盖 MCP 工具桥、便携开发舱与系统级效率工具。',
+          proj1Desc: '让 AI 助手直连 Adobe Illustrator 绘制矢量图的零依赖 MCP 服务，支持图形、文字、路径、专色、画板预览与 ExtendScript 执行。',
+          proj2Desc: '猫猫校稿：面向包装、画册与平面设计师的 100% 本地离线设计稿校对工具，支持跨出血自动配准、四合一审稿灯箱、离线转曲识别与条码核对。',
+          proj3Desc: '猫猫压缩：专为 Windows 打造的 0 广告、毫秒级原生 Rust 与 Slint 压缩解压工具，内置智能防解压炸弹、右键菜单集成与路径穿越防护。',
+          proj4Desc: '移动大肥鱼：把 DeepSeek Harness 完整装进便携盘随身运行，零安装、零系统盘污染，自带独立全文索引与跨机沙箱防护。',
+          projOpen: '打开仓库',
+          btnPauseMotion: '暂停动效', btnResumeMotion: '恢复动效',
+          heroTitle: '把粗糙 3D 炼成可进引擎的成品',
+          heroLead: '确定性四边面重拓扑、4K 高清 UV 反投、物理绑骨与多 Agent 协同，全程离线免费运行。',
+          heroCopyBtn: '复制 Studio 启动命令', heroReleaseBtn: '查看 v0.2.1 发布页',
+          factTests: '离线单元测试', factMcp: 'MCP 工具', factSkills: 'Skill 节点', factCdn: '外网 CDN',
+          heroCapBlender: 'Blender 5.1.1 默认方块破屏主视觉',
+          launchPosterCap: '从 Blender 5.1.1 默认方块出发，点亮整套 Studio',
+          cmpTitle: '拖动激光切分线，看真实网格与 4K 贴图变化',
+          cmpDesc: '以下画面全部来自本机无头 Blender 实拍产出。左右拖动切分线，实时比对烘焙着色与纯净四边面拓扑。',
+          shotCorset: '束腰重拓扑', shotDress: '多层百褶内裙', shotRetex: '4K UV 重绘反投',
+          cmpDragHint: '左右拖动或使用方向键移动切分面',
+          actsTitle: '三幕实景管线，每一帧都可回滚验证',
+          actsDesc: '把确定性几何算法锁进无头 Blender 工人进程，让外部多模态模型专心看图决策与按手册修模。',
+          act1Title: '高难褶皱与分件，自动分摊面数预算',
+          act1Body: '面对 50 万面原始 AI 生成模型，先做逐件分诊和视觉假腿袋外科切除，再按部件配额迭代重拓扑，守住每条壳层间隙。',
+          act1Cap1: 'BANG 部件模块化拆分', act1Cap2: '全角色四视角轮廓质检',
+          act2Title: '硬表面 GRE 精修，偏差控制在 0.005 度内',
+          act2Body: '不破坏原有拓扑、UV 与材质哈希，对波浪曲面执行面积加权平面投影、多平面平行垂直联合求解与双边去噪，违背门禁立即按 SHA-256 快照回滚。',
+          act2Cap1: '多平面平行垂直联合求解', act2Cap2: '固定机位 4K 贴图安全反投',
+          act3Title: '服装四姿态压测与纯 Python 物理骨注入',
+          act3Body: '拉普拉斯谐波场求解衣物权重，经过举手、转身、深蹲、大跨步与多层 BVH 穿透审计，最后以纯 Python 注入 VRMC_springBone 1.0 骨链与碰撞体。',
+          act3Cap1: '多姿态动作防穿模实拍', act3Cap2: '40 度开放 A-Pose 三视图基准',
+          skillsTitle: '九大能力全部节点化，让模型先读 Skill 再修模型',
+          skillsDesc: '在 Studio 画布拖入任意能力节点，系统自动挂载对应 SKILL.md 规范、当前模型路径与视觉图钉，派发给你的模型严格按 SOP 执行。',
+          launchTitle: '两条命令，在你电脑上点亮整套 Studio',
+          launchDesc: '无需前端构建工具，无需 Node 打包。只需要 Python 3.10 以上与原生 Blender 4.x 或 5.x。',
+          specCore: '离线几何核心', specCoreVal: '全部重拓扑、UV 烘焙、服装绑骨、视觉外科与 GRE 精修 100% 离线免费运行，不消耗任何 API 额度。',
+          specVendors: '五大 BYOK 3D 厂商', specVendorsVal: '原生内置腾讯混元 3D、Tripo3D v3、Meshy v2、Hyper3D Rodin CLI 与自建 HTTP，密钥仅存本地工作区 .studio_secrets.json。',
+          specAgents: '开放 Agent 协同', specAgentsVal: '内置 19 个 MCP JSON-RPC 2.0 工具，自由接入 Claude Code、Codex CLI、Gemini CLI 或任意自定义模型。',
+          specLicense: '双许可隔离边界', specLicenseVal: '主编排器、前端与 GRE 纯数学核为 Apache-2.0；Blender 与 PyMeshLab 工人进程按 GPL-3.0 跨进程严格隔离。',
+          launchCopyBtn: '复制启动命令', launchGhBtn: '前往 GitHub 仓库', launchTaskBtn: '认领公益 PR 任务',
+          footerTagline: '官方站点 helloneko.cn，面向独立创作者与 3D 爱好者的非营利公益开源项目，BY GuanXuanCS。',
+          footerContrib: '社区贡献者致谢', footerLinks: '项目入口', footerGlossary: '125 项图形学与 3D 术语表',
+          copied: '已复制启动命令到剪贴板',
+        },
+        en: {
+          navTurnaround: 'Turnaround', navCompare: 'Compare', navCinema: 'Pipeline', navSkills: 'Skill Nodes', navProjects: 'Projects', navLaunch: 'Launch', navCta: 'Launch Studio',
+          taTitle: 'From one 40-degree A-Pose turnaround to full 3D delivery',
+          taDesc: 'Front, side, and back views aligned at matching height. Upload to Studio to auto-slice three 1024 squares and verify white background.',
+          taCap1: 'Front, side, and back orthographic baseline',
+          projTitle: 'More open-source projects by GuanXuanCS',
+          projDesc: 'Zero-dependency local tools built with the same engineering focus, spanning MCP bridges, portable sandboxes, and desktop utilities.',
+          proj1Desc: 'Zero-dependency MCP server connecting AI agents directly to Adobe Illustrator for vector geometry, text, paths, spot colors, artboard previews, and ExtendScript.',
+          proj2Desc: 'MaoMao Proof: 100% offline print & packaging proofing workbench with bleed-shift alignment, 4-in-1 lightbox diff, offline OCR fallback, and barcode decoding.',
+          proj3Desc: 'NekoZip: zero-ad, millisecond-cold-start native Rust + Slint archive utility for Windows with Smart Extract anti-zip-bomb and Zip Slip defenses.',
+          proj4Desc: 'Portable USB-ready DeepSeek Harness runtime with zero C-drive footprint, built-in Node 24 FTS5 search, and cross-machine sandbox guards.',
+          projOpen: 'Open repository',
+          btnPauseMotion: 'Pause motion', btnResumeMotion: 'Resume motion',
+          heroTitle: 'Forge raw 3D into engine-ready art',
+          heroLead: 'Deterministic quad retopology, 4K UV reprojection, cloth rigging, and multi-Agent MCP orchestration, 100% offline and free.',
+          heroCopyBtn: 'Copy Studio command', heroReleaseBtn: 'View v0.2.1 release',
+          factTests: 'Offline tests', factMcp: 'MCP tools', factSkills: 'Skill nodes', factCdn: 'External CDNs',
+          heroCapBlender: 'Blender 5.1.1 Default Cube Hello World visual',
+          launchPosterCap: 'Starting from the Blender 5.1.1 Default Cube',
+          cmpTitle: 'Drag the optical divider across real renders and quad wireframes',
+          cmpDesc: 'Every frame below comes from real headless Blender runs. Slide across shaded output and clean quad topology.',
+          shotCorset: 'Corset retopo', shotDress: 'Pleated dress', shotRetex: '4K UV HD retex',
+          cmpDragHint: 'Drag horizontally or use arrow keys to move the cut plane',
+          actsTitle: 'Three acts of verifiable geometry, rollback on every gate',
+          actsDesc: 'Deterministic Blender workers guard geometry and UVs while external multimodal Agents inspect renders and execute Skill SOPs.',
+          act1Title: 'Complex folds and exploded parts, budgeted automatically',
+          act1Body: 'Profile raw 500k AI meshes per part, surgically remove enclosed leg pouches, then allocate quad face budgets while preserving every shell gap.',
+          act1Cap1: 'BANG exploded part separation', act1Cap2: 'Four-view character silhouette QC',
+          act2Title: 'Hard-surface GRE refinement within 0.005 degrees',
+          act2Body: 'Fix wavy surfaces without altering topology, UVs, or material hashes via area-weighted plane projection, multi-plane relation solves, and SHA-256 snapshot rollback.',
+          act2Cap1: 'Multi-plane parallel & perpendicular solve', act2Cap2: 'Fixed-camera 4K texture reprojection',
+          act3Title: 'Four-pose cloth stress tests and pure-Python SpringBone packing',
+          act3Body: 'Transfer garment weights via Laplacian harmonic fields, audit four extreme poses and multi-layer BVH clearance, then inject VRMC_springBone 1.0 chains without Blender.',
+          act3Cap1: 'Extreme action pose penetration QC', act3Cap2: '40-degree open A-Pose turnaround baseline',
+          skillsTitle: 'Nine proven capabilities as Skill-driven canvas nodes',
+          skillsDesc: 'Drop any capability node onto the Studio graph. It binds the authoritative SKILL.md, active asset path, and visual pins before dispatching to your selected model.',
+          launchTitle: 'Two commands to light up Studio on your machine',
+          launchDesc: 'Zero frontend build steps, zero Node bundling. Just Python 3.10+ and native Blender 4.x or 5.x.',
+          specCore: 'Offline geometry core', specCoreVal: 'Retopo, UV bake, cloth rigging, visual culling, and GRE refinement run 100% locally and free with zero API cost.',
+          specVendors: 'Five BYOK 3D vendors', specVendorsVal: 'Native Hunyuan3D, Tripo3D v3, Meshy v2, Hyper3D Rodin CLI, and Open HTTP; keys stay in local .studio_secrets.json.',
+          specAgents: 'Open Agent MCP', specAgentsVal: '19 JSON-RPC 2.0 MCP tools connecting Claude Code, Codex CLI, Gemini CLI, or any custom model.',
+          specLicense: 'Dual-license boundary', specLicenseVal: 'Apache-2.0 orchestrator, frontend, and GRE math core strictly isolated across processes from GPL-3.0 Blender workers.',
+          launchCopyBtn: 'Copy launch commands', launchGhBtn: 'Open GitHub repo', launchTaskBtn: 'Claim community PR',
+          footerTagline: 'Official site helloneko.cn, non-profit public-interest open source for indie 3D creators, BY GuanXuanCS.',
+          footerContrib: 'Community contributors', footerLinks: 'Resources', footerGlossary: '125 Graphics & 3D Glossary',
+          copied: 'Copied launch commands to clipboard',
+        },
+      };
+
+      let lang = 'zh';
+      let currentShot = 'corset';
+      let activeSkillId = 'skill_uv_hd_retex';
+
+      const $ = (id) => document.getElementById(id);
+
+      // 1. Before/After Optical Comparison Curtain
+      const stage = $('compare-stage');
+      const range = $('cmp-range');
+      const divider = $('cmp-divider');
+
+      function syncSplit(pct) {
+        if (!stage || !divider) return;
+        const clamped = Math.max(4, Math.min(96, Number(pct) || 52));
+        stage.style.setProperty('--split', `${clamped}%`);
+        const px = Math.round((stage.clientWidth * clamped) / 100);
+        stage.style.setProperty('--split-px', `${px}px`);
+      }
+
+      function applyShot(key) {
+        currentShot = SHOTS[key] ? key : 'corset';
+        const shot = SHOTS[currentShot];
+        stage.classList.toggle('is-single', Boolean(shot.single));
+        $('cmp-img-left').src = shot.left;
+        $('cmp-img-right').src = shot.right;
+        $('cmp-lbl-left').textContent = shot.lblLeft[lang];
+        $('cmp-lbl-right').textContent = shot.lblRight[lang];
+        shot.metrics.forEach((m, idx) => {
+          $(`cmp-m${idx + 1}-val`).textContent = m.val[lang];
+          $(`cmp-m${idx + 1}-lbl`).textContent = m.lbl[lang];
+        });
+        document.querySelectorAll('.seg-btn').forEach((btn) => {
+          btn.setAttribute('aria-selected', btn.dataset.shot === currentShot ? 'true' : 'false');
+        });
+        syncSplit(range.value);
+      }
+
+      range.addEventListener('input', () => syncSplit(range.value));
+      window.addEventListener('resize', () => syncSplit(range.value));
+      document.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyShot(btn.dataset.shot));
+      });
+
+      // 2. Subtle optical 3D tilt on hero cinema frame (only when motion is active)
+      const heroStage = $('hero-stage');
+      const heroFrame = $('hero-frame');
+      if (heroStage && heroFrame) {
+        heroStage.addEventListener('pointermove', (ev) => {
+          if (document.body.classList.contains('motion-paused')) return;
+          const r = heroStage.getBoundingClientRect();
+          const nx = ((ev.clientX - r.left) / r.width - 0.5) * 2;
+          const ny = ((ev.clientY - r.top) / r.height - 0.5) * 2;
+          heroFrame.style.setProperty('--tilt-y', `${(nx * 2.4).toFixed(2)}deg`);
+          heroFrame.style.setProperty('--tilt-x', `${(-ny * 1.8).toFixed(2)}deg`);
+        });
+        heroStage.addEventListener('pointerleave', () => {
+          heroFrame.style.setProperty('--tilt-x', '0deg');
+          heroFrame.style.setProperty('--tilt-y', '0deg');
+        });
+      }
+
+      // 3. 9 Skill-Driven Repair Nodes Inspector
+      function renderSkills() {
+        const list = $('skill-list');
+        list.innerHTML = '';
+        SKILLS.forEach((sk) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'skill-item';
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', sk.id === activeSkillId ? 'true' : 'false');
+
+          const code = document.createElement('span');
+          code.className = 'skill-code';
+          code.textContent = sk.code;
+
+          const name = document.createElement('span');
+          name.className = 'skill-name';
+          name.textContent = lang === 'en' ? sk.en : sk.zh;
+
+          const file = document.createElement('span');
+          file.className = 'skill-file';
+          file.textContent = sk.file;
+
+          btn.append(code, name, file);
+          btn.addEventListener('click', () => {
+            activeSkillId = sk.id;
+            renderSkills();
+          });
+          list.appendChild(btn);
+        });
+
+        const cur = SKILLS.find((s) => s.id === activeSkillId) || SKILLS[0];
+        $('sk-title').textContent = lang === 'en' ? cur.en : cur.zh;
+        $('sk-code').textContent = cur.code;
+        $('sk-doc').textContent = `skills/hello-3dneko-pipeline/references/${cur.file}`;
+        $('sk-desc').textContent = lang === 'en' ? cur.descEn : cur.descZh;
+        $('sk-cli').textContent = cur.cli;
+        $('sk-gate').textContent = lang === 'en' ? cur.gateEn : cur.gateZh;
+      }
+
+      // 4. Language & Motion Toggle
+      function applyLang() {
+        document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+        const dict = I18N[lang];
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.dataset.i18n;
+          if (dict[key]) el.textContent = dict[key];
+        });
+        $('btn-lang').textContent = lang === 'en' ? '中文' : 'EN';
+        const paused = document.body.classList.contains('motion-paused');
+        $('btn-motion').textContent = paused ? dict.btnResumeMotion : dict.btnPauseMotion;
+        applyShot(currentShot);
+        renderSkills();
+      }
+
+      $('btn-lang').addEventListener('click', () => {
+        lang = lang === 'zh' ? 'en' : 'zh';
+        applyLang();
+      });
+
+      $('btn-motion').addEventListener('click', () => {
+        const paused = document.body.classList.toggle('motion-paused');
+        $('btn-motion').setAttribute('aria-pressed', paused ? 'true' : 'false');
+        applyLang();
+      });
+
+      // 5. Copy Launch Command
+      async function copyCmd() {
+        const text = $('launch-cmd').textContent.trim();
+        try {
+          await navigator.clipboard.writeText(text);
+          $('copy-feedback').textContent = I18N[lang].copied;
+        } catch {
+          $('copy-feedback').textContent = text;
+        }
+      }
+      $('btn-copy-launch').addEventListener('click', copyCmd);
+      $('btn-hero-copy').addEventListener('click', () => {
+        copyCmd();
+        $('launch').scrollIntoView({ behavior: 'smooth' });
+      });
+
+      applyLang();
+    })();
+  </script>
+</body>
+</html>
