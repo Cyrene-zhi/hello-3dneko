@@ -27,4 +27,4 @@ py-modules = ["run_pipeline"]
 include = ["pipeline*", "gre*", "frontend*"]
 
 [tool.setuptools.package-data]
-frontend = ["*.html", "views/*.html", "css/*.css", "js/*.js", "js/core/*.js", "js/modules/*.js"]
+frontend = ["*.html", "views/*.html", "css/*.css", "fonts/*.woff2", "fonts/*.txt", "js/*.js", "js/core/*.js", "js/modules/*.js"]
