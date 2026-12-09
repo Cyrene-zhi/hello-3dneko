@@ -9,10 +9,21 @@ description = "Agent-driven stylized 3D character production, geometry validatio
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
+authors = [
+    { name = "GuanXuanCS", email = "caishi490@gmail.com" },
+]
+maintainers = [
+    { name = "GuanXuanCS", email = "caishi490@gmail.com" },
+]
 dependencies = [
     "Pillow>=10.0.0",
     "requests>=2.31.0",
 ]
+
+[project.urls]
+Homepage = "https://helloneko.cn"
+Repository = "https://github.com/caishi490-pixel/hello-3dneko"
+Issues = "https://github.com/caishi490-pixel/hello-3dneko/issues"
 
 [project.optional-dependencies]
 gre = ["numpy>=1.24"]

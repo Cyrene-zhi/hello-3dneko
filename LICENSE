@@ -177,8 +177,21 @@
 
 ---
 
+Copyright 2026 GuanXuanCS (@caishi490-pixel)
+Official Repository: https://github.com/caishi490-pixel/hello-3dneko
+Official Website: https://helloneko.cn
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use the Apache-2.0 covered files except in compliance with
+the License. Redistribution and derivative works must retain the
+attribution notice in the root `NOTICE` file per Section 4(d) of this License.
+
 Scope Note (Dual-License Boundary):
-This Apache-2.0 license applies to the orchestration core, CLI, schemas, workflows,
-and tests (`run_pipeline.py`, `pipeline/`, `workflows/`, `templates/`, `tests/`).
-Standalone Blender subprocess runner scripts under `blender_scripts/` are licensed
-under `GNU GPL-3.0-or-later` (see `blender_scripts/LICENSE-GPL-3.0-NOTICE.md`).
+This Apache-2.0 license applies to the orchestration core, CLI, modular
+offline Studio frontend, pure-math GRE core, schemas, workflows, templates,
+and tests (`run_pipeline.py`, `pipeline/`, `frontend/`, `gre/` pure-math
+modules, `workflows/`, `templates/`, `tests/`).
+Standalone Blender and PyMeshLab subprocess runner scripts under
+`blender_scripts/`, `gpl_workers/`, and `gre/` Blender-side worker entry
+points are licensed under `GNU GPL-3.0-or-later` (see
+`blender_scripts/LICENSE-GPL-3.0-NOTICE.md` and `gpl_workers/README.md`).

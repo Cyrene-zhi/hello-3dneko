@@ -1,8 +1,8 @@
-# Hello 3DNeko · 公益开发者可认领 PR 任务清单 (Community PR Roadmap)
+# Hello 3DNeko · 社区可认领 PR 任务清单 (Community PR Roadmap)
 
-> **1 Task = 1 Focused PR**｜本清单将当前 Hello 3DNeko 正在推进的公益开发劳动拆分为彼此解耦、验收明确的单 PR 任务。  
+> **1 Task = 1 Focused PR**｜本清单将当前 Hello 3DNeko 正在推进的社区共建任务拆分为彼此解耦、验收明确的单 PR 任务。  
 > 无论你是擅长前端交互、Python 工程、MCP/Agent 协议、跨平台测试，还是深耕 Blender / 3D 几何算法，都可以直接挑选一项在 GitHub Issue 留言认领并提交 PR。  
-> 提交规范与本地验收命令详见 [CONTRIBUTING.md](CONTRIBUTING.md)；示范 PR 可参考 **PR #4**。
+> 提交规范、商业厂商集成政策与本地验收命令详见 [CONTRIBUTING.md](CONTRIBUTING.md)；示范 PR 可参考 **PR #4**。
 
 ---
 
@@ -19,7 +19,7 @@
 
 ### [Task-02] Linux & macOS 无头 Blender 探测与 Studio 实测适配 · [Issue #6](https://github.com/caishi490-pixel/hello-3dneko/issues/6)
 - **领域**：跨平台兼容性 (`pipeline/config.py`, `pipeline/studio_server.py`, `README.md`)
-- **背景**：当前 Studio 和 CLI 主要在 Windows + Blender 5.x 实测，需要公益志愿者在 Linux（Ubuntu/Arch 等）与 macOS（Apple Silicon）上验证 Blender 路径探测、CLI Agent 探测与无头渲染表现。
+- **背景**：当前 Studio 和 CLI 主要在 Windows + Blender 5.x 实测，需要社区开发者在 Linux（Ubuntu/Arch 等）与 macOS（Apple Silicon）上验证 Blender 路径探测、CLI Agent 探测与无头渲染表现。
 - **涉及文件**：`pipeline/config.py`、`pipeline/studio_server.py`、`README.md`
 - **验收标准**：
   - 修复 Linux/macOS 下的路径探测、子进程编码或可执行文件查找边界问题；

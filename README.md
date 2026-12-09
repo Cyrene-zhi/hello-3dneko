@@ -1,9 +1,12 @@
-# Hello 3DNeko (`hello-3dneko`) · v0.2.1 · BY GuanXuanCS
+# Hello 3DNeko (`hello-3dneko`) · v0.2.1 · Created by GuanXuanCS
 
-> **公益开源项目 · 招募社区公益开发者 (Non-Profit Public-Interest Open Source · BY GuanXuanCS)**  
-> Hello 3DNeko 是一个面向独立创作者、学生与 3D 爱好者的**非营利公益开源项目**，完全免费、离线可用、零平台锁定。  
-> 我们已将当前研发劳动拆分为边界清晰、1 PR 可独立交付的公益认领任务——欢迎前端、Python、MCP/Agent、跨平台测试及 Blender 几何算法方向的同好一起共建！  
-> 👉 **[贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)** ｜ **[公益开发者可认领 PR 任务清单 (COMMUNITY_TASKS.md)](COMMUNITY_TASKS.md)** ｜ **[125 项图形学与 AI 3D 术语表](docs/GRAPHICS_AND_3D_GLOSSARY.md)**
+> **Independent Open-Source Project · Created & Maintained by [GuanXuanCS (@caishi490-pixel)](https://github.com/caishi490-pixel)**  
+> **Official Site**: [helloneko.cn](https://helloneko.cn) ｜ **Contact / Hiring / Sponsorship**: `caishi490@gmail.com` ｜ **Attribution**: [`NOTICE`](NOTICE)
+>
+> - **Open to Work / 寻求工作与技术机会**：作者目前开放 **AI 3D 自动化管线、Blender / 几何算法工程、技术美术（TA / 3D Pipeline Engineer）、多 Agent & MCP 系统工程** 方向的全职岗位、技术顾问与定制合作机会，欢迎 HR、团队负责人与技术伙伴直接邮件联系。
+> - **关注度、商业合作与厂商集成**：核心离线 3D 工具链面向创作者与开发者免费开源，但**本项目不是商业平台的免费广告位**。若商业 3D / AI 厂商希望合作官方推荐集成、联合案例署名曝光、赞助（Sponsor）或企业定制，请先邮件联系作者沟通（详见 [商业厂商集成政策](CONTRIBUTING.md#commercial-vendor--api-integration-policy--商业厂商与付费-api-集成政策)）。
+> - **社区共建与快速导航**：如果这个项目帮到了你，欢迎点一颗 **Star** 支持作者持续维护！  
+>   👉 **[官网 (helloneko.cn)](https://helloneko.cn)** ｜ **[贡献指南与厂商政策 (CONTRIBUTING.md)](CONTRIBUTING.md)** ｜ **[社区可认领 PR 任务清单 (COMMUNITY_TASKS.md)](COMMUNITY_TASKS.md)** ｜ **[125 项图形学与 AI 3D 术语表](docs/GRAPHICS_AND_3D_GLOSSARY.md)**
 
 > **2026-12-08 · v0.2.1 更新亮点与社区致谢**：
 > - **9 大已打通能力全部升级为「Skill 驱动修复节点」**：在 Studio 节点画布中点击 **`+ 能力节点 (Skill)`** 即可一键拖入并自动连线 **资产分诊 (`S-TRI`)、闭环四边面重拓扑 (`S-RET`)、视觉假腿袋外科切除 (`S-CUL`)、UV 烘焙与重叠清零 (`S-UVB`)、UV 高清重绘反投 (`S-RTX`)、二次元头发重建 (`S-HAR`)、服装绑定与多层审计 (`S-CLT`)、硬表面 GRE 精修 (`S-GRE`)、SpringBone 物理骨 & GLB 审计 (`S-VRM`)**；支持在画布内直接预览对应 `SKILL.md` / `references/*.md` 原文，并一键派发给选定模型（Claude Code / Codex / Gemini / 自定义 Agent / MCP）先读 Skill 再按 SOP 修复模型；同步新增 `studio_list_skill_nodes` 与 `studio_read_skill_node`（共 **19 个 MCP JSON-RPC 2.0 工具**）。
@@ -163,23 +166,28 @@ Hello 3DNeko 开源版严格采用 **100% BYOK（Bring Your Own Key）** 模式�
 
 ---
 
-## 许可边界与跨进程架构说明
+## 许可边界、强制署名与商业厂商规范
 
-本项目采用**双许可跨进程解耦架构**，保障社区自由使用与下游合规开发：
+本项目采用**双许可跨进程解耦架构**，保障社区自由使用与下游合规开发，同时明确原作者署名与商业集成边界：
 
-- **主编排器、CLI、模块化离线前端、纯数学精修核心、安全熔断与测试 (`run_pipeline.py`, `pipeline/`, `frontend/`, `gre/` 纯数学核, `workflows/`, `templates/`, `tests/`)**：采用 **Apache License 2.0**（详见根目录 `LICENSE`；`frontend/fonts/orbitron-600.woff2` 遵循随附的 SIL OFL 1.1 协议 [frontend/fonts/OFL.txt](frontend/fonts/OFL.txt)）。主协调层与 `gre/` 纯数学核心**严禁导入 `bpy` / `bmesh` / `mathutils` / `pymeshlab` / `curiomesh`**（由 `test_pipeline_smoke.py` 递归 AST 扫描门禁强制守护）。
+- **主编排器、CLI、模块化离线前端、纯数学精修核心、安全熔断与测试 (`run_pipeline.py`, `pipeline/`, `frontend/`, `gre/` 纯数学核, `workflows/`, `templates/`, `tests/`)**：采用 **Apache License 2.0**（详见根目录 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)；`frontend/fonts/orbitron-600.woff2` 遵循随附的 SIL OFL 1.1 协议 [frontend/fonts/OFL.txt](frontend/fonts/OFL.txt)）。主协调层与 `gre/` 纯数学核心**严禁导入 `bpy` / `bmesh` / `mathutils` / `pymeshlab` / `curiomesh`**（由 `test_pipeline_smoke.py` 递归 AST 扫描门禁强制守护）。
+- **强制署名与下游衍生合规 (`NOTICE`)**：依据 **Apache License 2.0 第 4(d) 条**，任何企业、组织或个人在 Fork 分发、二次封装、商业产品集成或衍生项目中，**必须保留根目录 [`NOTICE`](NOTICE) 文件中的原作者署名（GuanXuanCS / `@caishi490-pixel`）及上游仓库/官网出处**，不得隐匿原作者身份或暗示原作者背书。
+- **商业厂商集成与推广边界**：欢迎独立开发者与社区提交中立技术 PR；**不接受商业 API 厂商或自动化 Bot 未经沟通提交的导流式/推广型 PR**。如需官方推荐位、联合署名曝光、赞助（Sponsor）或定制接入，请阅读 [CONTRIBUTING.md](CONTRIBUTING.md#commercial-vendor--api-integration-policy--商业厂商与付费-api-集成政策) 并直接邮件联系 `caishi490@gmail.com`。
 - **Blender 与 PyMeshLab 隔离执行工人面 (`blender_scripts/`, `gpl_workers/`, `gre/blender_io.py`, `gre/pipeline_worker.py`, `gre/*_cli.py`)**：遵循 **GNU GPL-3.0-or-later**（详见 [blender_scripts/LICENSE-GPL-3.0-NOTICE.md](blender_scripts/LICENSE-GPL-3.0-NOTICE.md) 与 [gpl_workers/README.md](gpl_workers/README.md)），由外部主进程通过 `subprocess` 与短路径 JSON/OBJ/GLB 标准文件隔离调用。
 - **可选 MIT 外核适配器 (`pipeline/retopo_backends.py`)**：支持按需探测并调用独立 MIT 协议 CLI（如 `AutoRemesher`）。
 - **零 AGPL 记忆组件绑定**：本仓不依赖也不包含任何 `AGPL` 协议外部记忆服务端；本地经验记录采用独立轻量化 JSONL 账本结构。
 
 ---
 
-## Contributors & Community Acknowledgements / 社区贡献者致谢与 AI 协同伙伴
+## Creator, Collaboration & Contributors / 原创作者、求职合作与社区致谢
 
-Hello 3DNeko is built through human + multi-Agent public-interest collaboration. Heartfelt thanks to every contributor who has helped move this project forward!
+Hello 3DNeko is created and maintained by **GuanXuanCS** (`@caishi490-pixel`) through independent engineering and open-source community collaboration.
 
-- **Creator & Maintainer**: **GuanXuanCS** (`@caishi490-pixel`)
-- **Community Contributors / 社区公益贡献者（诚挚致谢）**:
+- **Creator & Maintainer / 原创作者与主维护者**: **GuanXuanCS** ([`@caishi490-pixel`](https://github.com/caishi490-pixel))
+  - **Official Website**: [https://helloneko.cn](https://helloneko.cn)
+  - **Hiring / Sponsorship / Commercial & Vendor Inquiries**: `caishi490@gmail.com`
+  - **Focus Areas / 寻求机会方向**: AI 3D Pipeline Engineering, Blender / Geometry Automation, Technical Artist (TA), Multi-Agent & MCP Systems
+- **Community Contributors / 社区贡献者（诚挚致谢）**:
   - **[@Lynays](https://github.com/Lynays)** — [PR #21](https://github.com/caishi490-pixel/hello-3dneko/pull/21)（Studio MCP 工具集与工单生命周期扩展）、[PR #27](https://github.com/caishi490-pixel/hello-3dneko/pull/27)（1:1 模块化零构建 `frontend/` 前端架构彻底重构）、[PR #29](https://github.com/caishi490-pixel/hello-3dneko/pull/29)（五幕电影级 `Hello Neko` 开屏动画、离线 OFL Orbitron 字体与自定义猫铃铛音效）
   - **[@Cyrene-zhi](https://github.com/Cyrene-zhi)** — [PR #28](https://github.com/caishi490-pixel/hello-3dneko/pull/28)（Closes #5 / Task-01：自定义管线阶段创建、重命名编辑、空阶段安全删除与并发锁加固）
   - **[@stoneforcolor-netizen](https://github.com/stoneforcolor-netizen)** — [PR #22](https://github.com/caishi490-pixel/hello-3dneko/pull/22)–[PR #26](https://github.com/caishi490-pixel/hello-3dneko/pull/26)（Python 3.10/3.12 离线 CI、`uv-bake --repair-uv-exchange` 与 `cloth-audit` 接入、`studio_server` 模块拆分与文档精简）

@@ -1,0 +1,35 @@
+Hello 3DNeko (hello-3dneko)
+Copyright 2026 GuanXuanCS (@caishi490-pixel)
+
+Official Website: https://helloneko.cn
+Official Repository: https://github.com/caishi490-pixel/hello-3dneko
+Contact (Hiring / Sponsorship / Vendor Integration): caishi490@gmail.com
+
+This product was originally created and is maintained by GuanXuanCS
+(https://github.com/caishi490-pixel).
+
+---
+
+Mandatory Attribution Notice (Apache License, Version 2.0, Section 4(d)):
+
+Any redistribution, fork distribution, commercial integration, hosted service,
+or derivative work that includes or is based upon the Apache-2.0 licensed
+components of Hello 3DNeko MUST retain a readable copy of this attribution
+notice identifying GuanXuanCS (@caishi490-pixel) as the original creator and
+linking to the upstream project (https://github.com/caishi490-pixel/hello-3dneko
+and https://helloneko.cn).
+
+Use of this software does NOT imply endorsement by, partnership with, or
+official recommendation from GuanXuanCS or Hello 3DNeko. Commercial vendors
+seeking official integration, co-marketing, or recommended placement must
+contact the creator directly.
+
+---
+
+Additional Component Licenses:
+- Blender & PyMeshLab isolated subprocess workers (`blender_scripts/`,
+  `gpl_workers/`, `gre/blender_io.py`, `gre/pipeline_worker.py`,
+  `gre/*_cli.py`) are licensed under GNU GPL-3.0-or-later.
+- Bundled offline Orbitron font (`frontend/fonts/orbitron-600.woff2` and
+  `website/assets/fonts/orbitron-600.woff2`) is licensed under SIL OFL 1.1
+  (see `frontend/fonts/OFL.txt`).
